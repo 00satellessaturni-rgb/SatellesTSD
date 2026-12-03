@@ -143,6 +143,9 @@ public sealed class SimResult
     /// review says <see cref="Tax.CustomRules.InForce"/> when any rule is in force.</summary>
     public Tax.CustomRules CustomRules { get; init; } = Tax.CustomRules.None;
 
+    /// <summary>The name of the group those rules are the company's by, null when it is in none (or no group was given).</summary>
+    public string? CustomRulesGroup { get; init; }
+
     public ReviewPerson? Review { get; init; }
 
     public PersonBuild? Build { get; init; }

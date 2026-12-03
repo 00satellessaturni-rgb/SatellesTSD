@@ -219,39 +219,7 @@ public class CustomRulesTests
     // ---------------------------------------------------------------- the store
 
     [Fact]
-    public void A_company_keeps_its_own_rules_an_empty_set_takes_them_away_and_all_companies_get_the_same_at_once()
-    {
-        using var store = SqliteStore.InMemory();
-        var company = store.AddCompany("10235688", "Näidis OÜ");
-        var other = store.AddCompany("12345678", "Muu OÜ");
-        Assert.Equal(CustomRules.None, store.CustomRules(company.Id));
-
-        var rules = Rules(("10", ExemptionRule.On), ("50", ExemptionRule.Off));
-        store.SaveCustomRules(company.Id, rules);
-        Assert.Equal(rules, store.CustomRules(company.Id));
-        Assert.Equal(CustomRules.None, store.CustomRules(other.Id));
-
-        store.SaveCustomRules(company.Id, rules.WithExemption("50", ExemptionRule.Default));
-        Assert.Equal(Rules(("10", ExemptionRule.On)), store.CustomRules(company.Id));
-
-        store.SaveCustomRulesToAll(Rules(("57", ExemptionRule.Off)));
-        Assert.Equal(Rules(("57", ExemptionRule.Off)), store.CustomRules(company.Id));
-        Assert.Equal(Rules(("57", ExemptionRule.Off)), store.CustomRules(other.Id));
-
-        store.SaveCustomRules(other.Id, CustomRules.None);
-        Assert.Equal(CustomRules.None, store.CustomRules(other.Id));
-        Assert.Equal(1L, store.ScalarRaw<long>("SELECT COUNT(*) FROM custom_rules")); // no row = no custom rule
-
-        store.SaveCustomRulesToAll(CustomRules.None);
-        Assert.Equal(0L, store.ScalarRaw<long>("SELECT COUNT(*) FROM custom_rules"));
-
-        Assert.Throws<KeyNotFoundException>(() => store.SaveCustomRules(Guid.NewGuid(), rules));
-        store.ExecuteRaw($"INSERT INTO custom_rules (company_id, rules_json, changed_at) VALUES ('{company.Id:N}', 'not json', '2026-12-03T00:00:00.000Z')");
-        Assert.Equal(CustomRules.None, store.CustomRules(company.Id)); // a text written by hand that is no rules': the law's rule
-    }
-
-    [Fact]
-    public void A_v16_store_upgrades_to_v17_with_no_custom_rule_for_any_company()
+    public void A_v16_store_upgrades_with_no_custom_rule_for_any_company()
     {
         var path = Path.Combine(Path.GetTempPath(), $"satellestsd-{Guid.NewGuid():N}.db");
         try
@@ -264,12 +232,13 @@ public class CustomRulesTests
                 Assert.Equal(0L, v16.ScalarRaw<long>("SELECT COUNT(*) FROM sqlite_master WHERE name = 'custom_rules'"));
             }
 
-            using var v17 = SqliteStore.Open(path);
-            Assert.Equal((long)SqliteStore.SchemaVersion, v17.ScalarRaw<long>("SELECT MAX(version) FROM schema_version"));
-            Assert.True(SqliteStore.SchemaVersion >= 17);
-            Assert.Equal(CustomRules.None, v17.CustomRules(companyId));
-            v17.SaveCustomRules(companyId, Rules(("10", ExemptionRule.On)));
-            Assert.Equal(Rules(("10", ExemptionRule.On)), v17.CustomRules(companyId));
+            using var upgraded = SqliteStore.Open(path);
+            Assert.Equal((long)SqliteStore.SchemaVersion, upgraded.ScalarRaw<long>("SELECT MAX(version) FROM schema_version"));
+            Assert.True(SqliteStore.SchemaVersion >= 18);
+            Assert.Equal(CustomRules.None, upgraded.CustomRules(companyId));
+            Assert.Null(upgraded.CompanyRulesGroup(companyId));
+            upgraded.GiveRules(companyId, Rules(("10", ExemptionRule.On)));
+            Assert.Equal(Rules(("10", ExemptionRule.On)), upgraded.CustomRules(companyId));
         }
         finally
         {
@@ -307,7 +276,7 @@ public class CustomRulesTests
 
             // the rules reach the month at its next build: until then the drafts are not what a build would make
             var rules = Rules(("10", ExemptionRule.On));
-            store.SaveCustomRules(company.Id, rules);
+            store.GiveRules(company.Id, rules);
             Assert.False(declarer.DraftsCurrent(period.Id));
             var report = declarer.Build(period.Id);
             Assert.Equal(rules, report.CustomRules);
@@ -320,7 +289,7 @@ public class CustomRulesTests
             Assert.DoesNotContain(report.Notes, n => n.Code == PeriodDeclarer.CustomRuleIgnored);
 
             // off over the card's tick
-            store.SaveCustomRules(company.Id, Rules(("10", ExemptionRule.Off)));
+            store.GiveRules(company.Id, Rules(("10", ExemptionRule.Off)));
             var ws = new ReviewWorkspace(store, Rates);
             ws.SavePerson(store.Persons(company.Id).Single(p => p.Id == mari.Id) with { BasicExemptionApplied = true });
             declarer.Build(period.Id);
@@ -336,11 +305,12 @@ public class CustomRulesTests
         var (store, company, period, mari) = Month(exemption: false);
         using (store)
         {
-            store.SaveCustomRules(company.Id, Rules(("37", ExemptionRule.On), ("999", ExemptionRule.On)));
+            store.GiveRules(company.Id, Rules(("37", ExemptionRule.On), ("999", ExemptionRule.On)));
             var report = new PeriodDeclarer(store, Rates).Build(period.Id);
 
             var note = Assert.Single(report.Notes, n => n.Code == PeriodDeclarer.CustomRuleIgnored);
             Assert.Equal(["37", "999"], note.Items);
+            Assert.Equal(StoreRules.OwnGroupName(company.Id), note.Subject); // the group whose rules they are, for the window to name
             Assert.StartsWith(PeriodDeclarer.CustomRuleIgnored + ":", note.Text, StringComparison.Ordinal);
             var line = new PeriodDeclarer(store, Rates).Lines(period.Id).Single(l => l.Payment.PersonId == mari.Id).Payment;
             Assert.Equal(ExemptionKind.None, line.Result!.ExemptionKind);
@@ -357,7 +327,7 @@ public class CustomRulesTests
             var workspace = new ReviewWorkspace(store, Rates);
             Assert.Equal(CustomRules.None, workspace.Load(period.Id).CustomRules);
             var rules = Rules(("10", ExemptionRule.On));
-            store.SaveCustomRules(company.Id, rules);
+            store.GiveRules(company.Id, rules);
             Assert.Equal(rules, workspace.Load(period.Id).CustomRules);
         }
 
@@ -380,7 +350,7 @@ public class CustomRulesTests
         {
             var workspace = new ReviewWorkspace(store, Rates);
             workspace.SavePerson(mari with { Residency = Residency.NonResident, ResidenceCountry = "US" }, confirmResidency: true);
-            store.SaveCustomRules(company.Id, Rules(("120", ExemptionRule.On)));
+            store.GiveRules(company.Id, Rules(("120", ExemptionRule.On)));
             workspace.AddHandLine(period.Id, mari.Id, new DateOnly(2026, 10, 20), 1000m, "Mari Maasikas", "hüvitis", typeCode: "120", declare: true);
 
             var view = workspace.Load(period.Id);
@@ -505,7 +475,7 @@ public class CustomRulesTests
 
         // a summary kept before custom rules: no rules, no line
         var old = summary with { CustomRules = null };
-        var oldJson = old.ToJson().Replace(",\"CustomRules\":null", "", StringComparison.Ordinal);
+        var oldJson = old.ToJson().Replace(",\"CustomRules\":null", "", StringComparison.Ordinal).Replace(",\"CustomRulesGroup\":null", "", StringComparison.Ordinal);
         Assert.DoesNotContain("CustomRules", oldJson, StringComparison.Ordinal);
         var read = RunSummary.FromJson(oldJson);
         Assert.NotNull(read);

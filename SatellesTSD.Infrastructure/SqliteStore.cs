@@ -122,60 +122,6 @@ public sealed partial class SqliteStore : IStore
         tx.Commit();
     }
 
-    public CustomRules CustomRules(Guid companyId) =>
-        HasCustomRulesTable
-            ? Core.Tax.CustomRules.FromJson(Query("SELECT rules_json FROM custom_rules WHERE company_id = $company", r => r.GetString(0), ("$company", G(companyId))).SingleOrDefault())
-            : Core.Tax.CustomRules.None;
-
-    public void SaveCustomRules(Guid companyId, CustomRules rules)
-    {
-        ArgumentNullException.ThrowIfNull(rules);
-        using var tx = Tx();
-        if (Scalar<long>("SELECT COUNT(*) FROM company WHERE id = $id", ("$id", G(companyId))) == 0)
-        {
-            throw new KeyNotFoundException($"Company {companyId} is not in the store.");
-        }
-
-        WriteCustomRules(companyId, rules);
-        tx.Commit();
-    }
-
-    public void SaveCustomRulesToAll(CustomRules rules)
-    {
-        ArgumentNullException.ThrowIfNull(rules);
-        using var tx = Tx();
-        foreach (var company in Companies())
-        {
-            WriteCustomRules(company.Id, rules);
-        }
-
-        tx.Commit();
-    }
-
-    /// <summary>One company's row: the rules as JSON, or no row for no custom rule — so a company without one reads exactly
-    /// as one of a store older than custom rules.</summary>
-    private void WriteCustomRules(Guid companyId, CustomRules rules)
-    {
-        if (rules.IsEmpty)
-        {
-            Exec("DELETE FROM custom_rules WHERE company_id = $company", ("$company", G(companyId)));
-            return;
-        }
-
-        Exec(
-            """
-            INSERT INTO custom_rules (company_id, rules_json, changed_at) VALUES ($company, $json, $at)
-            ON CONFLICT (company_id) DO UPDATE SET rules_json = excluded.rules_json, changed_at = excluded.changed_at
-            """,
-            ("$company", G(companyId)), ("$json", rules.ToJson()), ("$at", T(Now())));
-    }
-
-    private bool _hasCustomRulesTable;
-
-    /// <summary>Whether the store has the v17 table: a store opened at an older version (the upgrade tests) has none, and
-    /// its companies read as having no custom rule. Asked again until it is there, so an upgrade of the open store is seen.</summary>
-    private bool HasCustomRulesTable => _hasCustomRulesTable || (_hasCustomRulesTable = Scalar<long>("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_rules'") > 0);
-
     private bool _hasPayMonthColumn;
 
     /// <summary>Whether the company table carries the v16 column: a store opened at an older version (the upgrade tests) has
@@ -1010,6 +956,11 @@ public sealed partial class SqliteStore : IStore
             }
 
             Exec(Migrations[step]);
+            if (MigrationCode.TryGetValue(step + 1, out var code))
+            {
+                code(this); // the step's part SQL cannot do, in the same transaction
+            }
+
             Exec("INSERT INTO schema_version (version) VALUES ($v)", ("$v", step + 1));
         }
 
@@ -1041,6 +992,13 @@ public sealed partial class SqliteStore : IStore
 
     /// <summary>The scripts as shipped, for the test that pins them: a shipped script is never edited, only followed by the next.</summary>
     internal static IReadOnlyList<string> MigrationScripts => Migrations;
+
+    /// <summary>A version's step that SQL cannot do, run right after its script in the same transaction (and so never
+    /// half-done): by version. Like a script, a shipped step is never changed — the upgrade tests hold it to its word.</summary>
+    private static readonly IReadOnlyDictionary<int, Action<SqliteStore>> MigrationCode = new Dictionary<int, Action<SqliteStore>>
+    {
+        [18] = store => store.GroupSavedRules(),
+    };
 
     /// <summary>One SQL script per schema version, applied in order; a store at version n gets scripts n+1 … N.</summary>
     private static readonly IReadOnlyList<string> Migrations =
@@ -1419,6 +1377,23 @@ public sealed partial class SqliteStore : IStore
             rules_json TEXT NOT NULL,
             changed_at TEXT NOT NULL
         );
+        """,
+
+        // v18 — the custom rules kept per group, not per company: a company is in at most one group (its column, so never in
+        // two) or in none (the law's rule). The built-in group, with its fixed id, starts with no rules and no company. The
+        // saved rules become groups in the step's code (GroupSavedRules: the rules compared as read, which SQL cannot do),
+        // which then drops custom_rules.
+        """
+        CREATE TABLE rules_group (
+            id         TEXT PRIMARY KEY,
+            name       TEXT NOT NULL UNIQUE,
+            built_in   INTEGER NOT NULL DEFAULT 0,
+            rules_json TEXT NOT NULL,
+            changed_at TEXT NOT NULL
+        );
+        ALTER TABLE company ADD COLUMN rules_group_id TEXT REFERENCES rules_group(id);
+        INSERT INTO rules_group (id, name, built_in, rules_json, changed_at)
+            VALUES ('5a7e1e55000040008000000000000001', 'Vaikimisi grupp', 1, '{"version":1,"exemption":{}}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
         """,
     ];
 

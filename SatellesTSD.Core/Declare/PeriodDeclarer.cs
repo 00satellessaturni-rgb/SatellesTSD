@@ -350,7 +350,7 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
         if (rules.IgnoredOn is { Count: > 0 } ignored)
         {
             problems.Add(new BuildNote(CustomRuleIgnored, $"{CustomRuleIgnored}: the company's custom rules have the basic exemption on for type {string.Join(", ", ignored)}, which MTA's matrix does not allow it on (or the app does not know the type); the rule is ignored, the type is computed by the law's rule. To remove it, open Seaded → Kohandatud reeglid… and press Salvesta.")
-            { Items = ignored.ToList() });
+            { Items = ignored.ToList(), Subject = view.CustomRulesGroup }); // the group the rules are the company's by, for the window to name
         }
 
         var work = new WorkAbilityContext(_store.Companies().First(c => c.Id == period.CompanyId).WagesPaidFollowingMonth, _store.WorkAbilityAmounts(period.Id), rates);
@@ -402,7 +402,7 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
             }
         });
 
-        return new BuildReport { Period = period, Persons = builds, Notes = problems, CustomRules = rules };
+        return new BuildReport { Period = period, Persons = builds, Notes = problems, CustomRules = rules, CustomRulesGroup = view.CustomRulesGroup };
     }
 
     private PersonBuild BuildPerson(Period period, ReviewPerson reviewPerson, Person person, Dictionary<string, StoredPayment> bySource, HashSet<string> claimed, MonthAllocator allocator, DeclarationMode mode, bool monthHasRegister, WorkAbilityContext work, CustomRules rules)

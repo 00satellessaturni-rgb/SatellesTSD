@@ -37,7 +37,9 @@ public static class Simulator
     /// search finds the rows as the app's own does; null = the built-in catalog.</param>
     /// <param name="customRules">The custom rules of the company shown (Seaded → „Kohandatud reeglid…“): the example
     /// company gets them, so the example is computed as that company's month would be; null = none.</param>
-    public static SimResult Run(SimScenario scenario, string? schemaRoot = null, TimeProvider? clock = null, string? savedCatalog = null, CustomRules? customRules = null)
+    /// <param name="customRulesGroup">The name of the group those rules are the company's by (<see cref="RulesGroup"/>), for
+    /// the result to name with them; null = the company is in no group.</param>
+    public static SimResult Run(SimScenario scenario, string? schemaRoot = null, TimeProvider? clock = null, string? savedCatalog = null, CustomRules? customRules = null, string? customRulesGroup = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         IReadOnlyList<MatchProblem> runProblems = [];
@@ -52,10 +54,22 @@ public static class Simulator
         var company = store.AddCompany(RegistryCode, CompanyName);
         var period = store.GetOrCreatePeriod(company.Id, scenario.Year, scenario.Month);
         var applied = customRules ?? CustomRules.None; // what the example was computed with, for its review to say
-        if (!applied.IsEmpty)
+        var groupName = RulesGroup.CleanName(customRulesGroup);
+        if (!applied.IsEmpty || groupName is not null)
         {
-            store.SaveCustomRules(company.Id, applied);
+            // the example company in a group of its own store, as the shown company is in its group: the rules reach the
+            // example as they reach a month, through the group. The built-in group's name is the built-in group there too
+            // (a new group cannot take it); an unnamed set goes in the built-in one, and no name is said.
+            var groupId = groupName is null || RulesGroup.SameName(groupName, RulesGroup.BuiltInName)
+                ? RulesGroup.BuiltInId
+                : store.AddRulesGroup(groupName).Id;
+            store.SaveRulesGroupRules(groupId, applied);
+            store.SetCompanyRulesGroup(company.Id, groupId);
         }
+
+        // the result names the group as the example's own store has it (the example's build notes name it so too); an
+        // unnamed set, in the built-in group there, says none
+        groupName = groupName is null ? null : store.CompanyRulesGroup(company.Id)?.Name;
 
         var pipeline = new PeriodPipeline(store, new Importer(LayoutCatalog.Default, new ExcelTableReader()), clock: clock);
 
@@ -64,7 +78,7 @@ public static class Simulator
         var notes = imported.Notes; // the import's own word, worded by the window as the import log words it
         if (!imported.Succeeded)
         {
-            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, ImportStopped = true, Refusal = imported.Error, RefusalError = imported.Refusal };
+            return new SimResult { CustomRules = applied, CustomRulesGroup = groupName, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, ImportStopped = true, Refusal = imported.Error, RefusalError = imported.Refusal };
         }
 
         try
@@ -74,7 +88,7 @@ public static class Simulator
         }
         catch (Exception e) when (e is MatchException or InvalidOperationException)
         {
-            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
+            return new SimResult { CustomRules = applied, CustomRulesGroup = groupName, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
         }
 
         var workspace = new ReviewWorkspace(store, rates, clock) { TwoContracts = scenario.TwoContracts };
@@ -86,7 +100,7 @@ public static class Simulator
         catch (Exception e) when (e is ReviewException or ArgumentException or InvalidOperationException)
         {
             // the card or a row's word refused as the review refuses it: said, nothing built
-            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
+            return new SimResult { CustomRules = applied, CustomRulesGroup = groupName, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
         }
 
         var declarer = new PeriodDeclarer(store, rates, clock) { TwoContracts = scenario.TwoContracts };
@@ -97,7 +111,7 @@ public static class Simulator
         }
         catch (Exception e) when (e is DeclareException or ReviewException or InvalidOperationException)
         {
-            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e, Review = ReviewOf(workspace, period.Id, person.Id) };
+            return new SimResult { CustomRules = applied, CustomRulesGroup = groupName, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e, Review = ReviewOf(workspace, period.Id, person.Id) };
         }
 
         var lines = declarer.Lines(period.Id).Where(l => l.Payment.PersonId == person.Id).Select(l => l.Payment).ToList();
@@ -131,7 +145,7 @@ public static class Simulator
 
         return new SimResult
         {
-            CustomRules = applied,
+            CustomRules = applied, CustomRulesGroup = groupName,
             ImportNotes = notes,
             RunProblems = runProblems,
             OwnPhrases = ownPhrases,

@@ -23,6 +23,7 @@ public sealed class SimulationDialog : Form
     private readonly string? _savedCatalog;
     private readonly TwoContractsRule _startRule;
     private readonly CustomRules _customRules;
+    private readonly string? _customRulesGroup;
     private readonly Label _rulesLine = new() { AutoSize = true, Padding = new Padding(12, 6, 0, 0) };
     private readonly ToolTip _tips = new();
     private readonly NumericUpDown _year = new() { Minimum = 2000, Maximum = 2100, Width = 70 };
@@ -72,10 +73,13 @@ public sealed class SimulationDialog : Form
     /// <param name="twoContracts">The window's two-contracts rule (decision 209), the example's to start with.</param>
     /// <param name="customRules">The custom rules of the company shown (Seaded › „Kohandatud reeglid…“): the example is
     /// computed with them, as that company's month would be; none = the law's rule alone.</param>
-    public SimulationDialog(int year, int month, string? schemaRoot = null, string? savedCatalog = null, TwoContractsRule twoContracts = TwoContractsRule.SalaryToEmploymentContract, CustomRules? customRules = null)
+    /// <param name="customRulesGroup">The name of the company's group the rules are its by: the example's company is put in a
+    /// group of that name, and the rules are named with it; null = none.</param>
+    public SimulationDialog(int year, int month, string? schemaRoot = null, string? savedCatalog = null, TwoContractsRule twoContracts = TwoContractsRule.SalaryToEmploymentContract, CustomRules? customRules = null, string? customRulesGroup = null)
     {
         _startRule = twoContracts;
         _customRules = customRules ?? CustomRules.None;
+        _customRulesGroup = customRulesGroup;
         _schemaRoot = schemaRoot;
         _savedCatalog = savedCatalog;
         Text = UiText.SimTitle;
@@ -89,7 +93,7 @@ public sealed class SimulationDialog : Form
         if (_customRules.InForce is { Count: > 0 } inForce)
         {
             // said before the run too: the example is the company's month, its own rules included
-            _rulesLine.Text = UiText.CustomRulesInForceText(inForce);
+            _rulesLine.Text = UiText.CustomRulesInForceText(inForce, _customRulesGroup);
             top.Controls.Add(_rulesLine);
         }
         var card = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Padding = new Padding(4) };
@@ -493,7 +497,7 @@ public sealed class SimulationDialog : Form
         UseWaitCursor = true;
         try
         {
-            Result = Simulator.Run(scenario, _schemaRoot, savedCatalog: _savedCatalog, customRules: _customRules);
+            Result = Simulator.Run(scenario, _schemaRoot, savedCatalog: _savedCatalog, customRules: _customRules, customRulesGroup: _customRulesGroup);
             ShowResult(Result);
         }
         catch (Exception e)

@@ -497,7 +497,7 @@ internal static class UiText
         };
         if (summary.RulesInForce.Count > 0)
         {
-            lines.Add(CustomRulesInForceText(summary.RulesInForce)); // what applied at the run, kept with the summary
+            lines.Add(CustomRulesInForceText(summary.RulesInForce, summary.CustomRulesGroup)); // what applied at the run and the group it was by, kept with the summary
         }
 
         lines.Add(summary.Total == 0 ? SummaryNone : $"Probleeme kokku: {summary.Total}");
@@ -906,7 +906,7 @@ internal static class UiText
 
     /// <summary>A refusal the window words itself (the card's save, a file's removal), or null: the exception's own text then.</summary>
     public static string? Worded(Exception refusal) => refusal is ReviewException review ? CardRefused(review) ?? ReviewRefused(review)
-        : RunRefused(refusal) ?? DeclareRefused(refusal) ?? FeedbackRefused(refusal) ?? BuildRefused(refusal) ?? ReaderRefused(refusal) ?? PhrasesRefused(refusal) ?? LayoutsRefused(refusal) ?? FileRefused(refusal);
+        : RunRefused(refusal) ?? DeclareRefused(refusal) ?? FeedbackRefused(refusal) ?? BuildRefused(refusal) ?? ReaderRefused(refusal) ?? PhrasesRefused(refusal) ?? LayoutsRefused(refusal) ?? FileRefused(refusal) ?? RulesGroupRefused(refusal);
 
     /// <summary>A refusal of a file's reading (the reader, the employer's check, the same bytes stored already) or a reading that
     /// recognised nothing, in Estonian by its code (decision 229, the owner's option A); null for any other. No file name: every
@@ -1168,13 +1168,14 @@ internal static class UiText
                 $"Avalduse maksuvaba summa ({Money(given)}) peab olema vahemikus 0 kuni {Money(most)} kuus (seaduse järgi).",
             // the sub-cent shown whole: rounded to cents it would look right
             PaymentChecks.ExemptionSubCent when a is [var applied] && Figure(applied) is { } given => $"Avalduse maksuvaba summa ({given.ToString("#,##0.00########", et)}) peab olema täissentides.",
-            // applied by the company's custom rule on the type: unticking the card alone changes nothing. The one person's fix
-            // first (the country); a rule change reaches everyone paid on the type, so it is said
-            PaymentChecks.ExemptionNotEea when a is [var country, PaymentChecks.ExemptionByCustomRule] => $"Ettevõtte kohandatud reegel arvestab sellel liigil maksuvaba tulu, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
+            // applied by the company's group's custom rule on the type: unticking the card alone changes nothing. The one person's
+            // fix first (the country); a rule change reaches everyone paid on the type, so it is said. The check sees the rules
+            // the payee's facts carry, not the group's name (a line's facts snapshot keeps no name), so the group goes unnamed here
+            PaymentChecks.ExemptionNotEea when a is [var country, PaymentChecks.ExemptionByCustomRule] => $"{CustomRuleOwner(null)} arvestab sellel liigil maksuvaba tulu, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
                 + $"Mitteresident saab maksuvaba tulu ainult EMP riigi residendina residentsustõendiga (MTA lükkab selle tagasi, KR_MVT_06). Kui riik on vale, paranda see kaardil. "
                 + $"Muidu pane liigi reegel tagasi „Vaikimisi“ või „Väljas“ (Seaded › {CustomRulesMenu}); {CustomRuleForEveryone}",
             // the card's application as well: the rule's „Vaikimisi“ would still apply it by the tick
-            PaymentChecks.ExemptionNotEea when a is [var country, PaymentChecks.ExemptionByCustomRuleAndCard] => $"Ettevõtte kohandatud reegel ja kaardi „{ExemptionApplied}“ arvestavad sellel liigil maksuvaba tulu, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
+            PaymentChecks.ExemptionNotEea when a is [var country, PaymentChecks.ExemptionByCustomRuleAndCard] => $"{CustomRuleOwner(null)} ja kaardi „{ExemptionApplied}“ arvestavad sellel liigil maksuvaba tulu, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
                 + $"Mitteresident saab maksuvaba tulu ainult EMP riigi residendina residentsustõendiga (MTA lükkab selle tagasi, KR_MVT_06). Kui riik on vale, paranda see kaardil. "
                 + $"Muidu eemalda kaardil avalduse märge ja pane liigi reegel tagasi „Vaikimisi“, või pane reegel „Väljas“ (Seaded › {CustomRulesMenu}); {CustomRuleForEveryone}",
             PaymentChecks.ExemptionNotEea when a is [var country] => $"„{ExemptionApplied}“ on märgitud, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
@@ -1566,10 +1567,11 @@ internal static class UiText
                 _ => null,
             },
             Core.Declare.PeriodDeclarer.CustomRuleIgnored when n.Items.Count > 0 =>
-                $"ettevõtte kohandatud reeglites on maksuvaba tulu „sees“ {(n.Items.Count == 1 ? "liigil" : "liikidel")} {string.Join(", ", n.Items)}, kuid MTA maatriks ei luba {(n.Items.Count == 1 ? "sellel liigil" : "neil liikidel")} maksuvaba tulu "
+                // the group named where the build knew it: the rule is the group's, and the dialog is opened on it
+                $"{(n.Subject is null ? "ettevõtte grupi" : $"grupi „{n.Subject}“")} kohandatud reeglites on maksuvaba tulu „sees“ {(n.Items.Count == 1 ? "liigil" : "liikidel")} {string.Join(", ", n.Items)}, kuid MTA maatriks ei luba {(n.Items.Count == 1 ? "sellel liigil" : "neil liikidel")} maksuvaba tulu "
                 + $"(või programm sellist liiki ei tunne); reeglit ei rakendata, liiki arvestatakse ilma selleta. "
                 // the dialog shows such a type shut at „Vaikimisi“ (or not at all): a save is what takes the setting away
-                + $"Selle eemaldamiseks ava Seaded › {CustomRulesMenu} ja vajuta „{Save}“.",
+                + $"Selle eemaldamiseks ava Seaded › {CustomRulesMenu}{(n.Subject is null ? "" : $" (grupp „{n.Subject}“)")} ja vajuta „{Save}“.",
             Core.Declare.PeriodDeclarer.MinimumWithPension =>
                 $"kaardil on märgitud „{OnPension}“ ja „{SocialTaxMinimum}“; riikliku pensioni saaja eest miinimumi ei maksta (SMS § 2 lg 4 p 6) – kui pensioni makstakse, eemalda kaardilt märge „{SocialTaxMinimum}“.",
             Core.Declare.PeriodDeclarer.WorkAbilityNotDeducted when n.Items.Count > 0 && n.Variant == "a1" =>
@@ -1833,18 +1835,66 @@ internal static class UiText
     public const string RulesNotesTitle = "Muud tingimused";
     public static string RulesShown(int shown, int all) => $"Näidatud {shown} liiki {all}-st.";
 
-    // the company's custom rules (Seaded › Kohandatud reeglid…): for now the basic exemption per payment type
+    // the custom rules (Seaded › Kohandatud reeglid…), kept per group of companies: for now the basic exemption per payment type
     public const string CustomRulesMenu = "Kohandatud reeglid…";
     public const string CustomRulesTitle = "Kohandatud reeglid";
-    public static string CustomRulesCompany(string name, string code) => $"Ettevõte: {name} ({code})";
+
+    /// <summary>The dialog's line about the company shown: its group now, or none (the law's rule alone).</summary>
+    public static string CustomRulesCompany(string name, string code, string? group) =>
+        $"Ettevõte: {name} ({code}) – {(group is null ? "ei ole üheski grupis (MTA reeglid)" : $"grupis „{group}“")}";
+
+    public const string CustomRulesGroupsIntro = "Reeglid kehtivad grupi kaupa: grupi ettevõtete maksud arvutatakse grupi reeglite järgi. "
+        + "Ettevõte on korraga ühes grupis või mitte üheski; ettevõte, mis pole üheski grupis, arvutab MTA reeglite järgi (kõik liigid vaikimisi).";
     public const string CustomRulesIntro = $"Maksuvaba tulu väljamakse liigi kaupa. „Vaikimisi“: nagu ilma reeglita – MTA maatriksi ja isiku kaardi märke „{ExemptionApplied}“ järgi. "
         + "„Sees“: maksuvaba tulu arvestatakse liigil igale isikule, ka avalduseta. „Väljas“: maksuvaba tulu liigil ei arvestata, kaardi märkest hoolimata. "
         + "„Sees“ ja „Väljas“ on valitavad ainult liigil, millel MTA maatriks maksuvaba tulu lubab.";
     public const string CustomRulesNextBuild = $"Muudatus jõuab kuu ridadesse selle kuu järgmisel „{BuildLines}“ käivitamisel.";
     public const string CustomRulesMatrix = "MTA maatriks: maksuvaba";
     public const string CustomRulesExemption = "Maksuvaba tulu";
-    public const string CustomRulesApplyAll = "Rakenda kõigile ettevõtetele";
     public const string CustomRulesReset = "Taasta vaikimisi";
+    public const string RulesGroupsTitle = "Grupid";
+    public const string RulesGroupAdd = "Lisa…";
+    public const string RulesGroupRename = "Nimeta ümber…";
+    public const string RulesGroupDelete = "Kustuta";
+    public const string RulesGroupNewTitle = "Uus grupp";
+    public const string RulesGroupRenameTitle = "Grupi uus nimi";
+    public const string RulesGroupNameLabel = "Nimi";
+    public const string RulesGroupCompanies = "Grupi ettevõtted (linnuke = grupis; teise grupi ettevõte tõstetakse siia)";
+    public const string RulesGroupCompanyColumn = "Ettevõte";
+    public const string RulesGroupCodeColumn = "Registrikood";
+    public const string RulesGroupNowColumn = "Grupp";
+    public const string RulesGroupNoGroup = "— (MTA reeglid)";
+
+    /// <summary>A group as the list shows it: its name, the built-in one marked, how many companies it holds now.</summary>
+    public static string RulesGroupListText(string name, bool builtIn, int companies) =>
+        $"{name} ({(builtIn ? "sisseehitatud, " : "")}{CompaniesCount(companies)})";
+
+    /// <summary>The rules shown below the list are the picked group's.</summary>
+    public static string RulesGroupRulesOf(string name) => $"Grupi „{name}“ reeglid";
+
+    private static string CompaniesCount(int count) => count switch
+    {
+        0 => "ettevõtteid pole",
+        1 => "1 ettevõte",
+        _ => $"{count} ettevõtet",
+    };
+
+    /// <summary>The question before a group with companies is deleted: how many, and what they compute by afterwards.</summary>
+    public static string RulesGroupDeleteQuestion(string name, int companies) =>
+        $"Grupis „{name}“ on {CompaniesCount(companies)}. Kustutamisel {(companies == 1 ? "jääb see ilma grupita ja arvutab" : "jäävad need ilma grupita ja arvutavad")} MTA reeglite järgi (kõik liigid vaikimisi). "
+        + "Kustutada grupp? (Midagi ei salvestata enne „Salvesta“.)";
+
+    /// <summary>A refusal of a change to the rules groups, in Estonian by its code; null for any other.</summary>
+    public static string? RulesGroupRefused(Exception refusal) => refusal is not RulesGroupException group ? null : group.Code switch
+    {
+        RulesGroupException.BuiltIn when group.Variant == RulesGroupException.DeleteVariant => $"Gruppi „{group.Subject}“ ei saa kustutada: see on sisseehitatud grupp.",
+        RulesGroupException.BuiltIn => $"Grupi „{group.Subject}“ nime ei saa muuta: see on sisseehitatud grupp.",
+        RulesGroupException.NameEmpty => "Grupi nimi ei saa olla tühi.",
+        RulesGroupException.NameTaken => $"Grupp nimega „{group.Subject}“ on juba olemas: vali teine nimi.",
+        RulesGroupException.Gone => (group.Subject is { } name ? $"Gruppi „{name}“" : "Üht gruppi")
+            + " ei ole enam andmebaasis: see kustutati vahepeal (näiteks teises aknas). Midagi ei salvestatud: sulge aken ja ava „Kohandatud reeglid…“ uuesti.",
+        _ => null,
+    };
     public const string CustomRulesCancel = "Loobu";
     public const string CustomRulesNotAllowedTip = "MTA maatriks ei luba sellel liigil maksuvaba tulu: reegel ei saa seda muuta.";
     public const string CustomRulesNone = "Kohandatud reegleid ei ole.";
@@ -1853,8 +1903,12 @@ internal static class UiText
     public const string MatrixYes = "JAH";
     public const string MatrixNo = "EI";
 
-    /// <summary>Said where a remedy is to change a type's rule: the rule is the company's, not the one person's.</summary>
-    public const string CustomRuleForEveryone = "reegli muutus kehtib kõigile, kellele selle liigi järgi makstakse.";
+    /// <summary>Whose a custom rule is, as a note, tip or remedy names it: the company's group's — by the group's name where
+    /// it is at hand, so the accountant knows which group's rules to change (and that its other companies change with it).</summary>
+    public static string CustomRuleOwner(string? group) => group is null ? "Ettevõtte grupi kohandatud reegel" : $"Grupi „{group}“ kohandatud reegel";
+
+    /// <summary>Said where a remedy is to change a type's rule: the rule is the company's group's, not the one person's.</summary>
+    public const string CustomRuleForEveryone = "reegli muutus kehtib kõigile, kellele selle liigi järgi makstakse, ja kõigile sama grupi ettevõtetele.";
 
     /// <summary>The persons grid's „Maksuvaba“ cell where the company's custom rule, not the card alone, decides it: the
     /// allowance given without the card's application, or taken away although the card has it.</summary>
@@ -1872,7 +1926,7 @@ internal static class UiText
 
     /// <summary>The custom rules in force in one line, as the build's log, the summary's header, the rules table and the
     /// simulation say them: „Kohandatud reeglid: maksuvaba tulu väljas liikidel 50, 57; sees liigil 10“.</summary>
-    public static string CustomRulesInForceText(IReadOnlyList<CustomRuleInForce> rules)
+    public static string CustomRulesInForceText(IReadOnlyList<CustomRuleInForce> rules, string? group = null)
     {
         ArgumentNullException.ThrowIfNull(rules);
         if (rules.Count == 0)
@@ -1880,7 +1934,8 @@ internal static class UiText
             return CustomRulesNone;
         }
 
-        return "Kohandatud reeglid: " + CustomRulesInForceBody(rules);
+        // the group named with its rules: they are the company's by its group, and a group can be renamed or left later
+        return $"Kohandatud reeglid{(group is null ? "" : $" (grupp „{group}“)")}: " + CustomRulesInForceBody(rules);
     }
 
     /// <summary>The rules in force without the leading „Kohandatud reeglid:“, for a line that names them already.</summary>
@@ -1912,27 +1967,35 @@ internal static class UiText
             : $"{rule.Kind} {rule.Setting} {codes}";
     }
 
-    /// <summary>The log's word after the rules are saved: to which companies, what is now in force.</summary>
-    public static string CustomRulesSaved(string companies, IReadOnlyList<CustomRuleInForce> inForce) =>
-        $"{CustomRulesTitle} salvestatud {companies}: {(inForce.Count == 0 ? "kõik liigid vaikimisi" : CustomRulesInForceBody(inForce))}. {CustomRulesNextBuild}"; // the title named once
+    /// <summary>The log's word after a group's rules or companies are saved: which group, how many companies it holds, what
+    /// is now in force for them.</summary>
+    public static string CustomRulesSaved(string group, int companies, IReadOnlyList<CustomRuleInForce> inForce) =>
+        $"{CustomRulesTitle} salvestatud grupile „{group}“ ({CompaniesCount(companies)}): {(inForce.Count == 0 ? "kõik liigid vaikimisi" : CustomRulesInForceBody(inForce))}. {CustomRulesNextBuild}"; // the title named once
 
-    public static string CustomRulesForCompany(string name) => $"ettevõttele {name}";
-    public static string CustomRulesForAll(int count) => count == 1 ? "andmebaasi ainsale ettevõttele" : $"kõigile andmebaasi ettevõtetele ({count})";
+    /// <summary>The log's word after a group is deleted: its companies, if any, compute by the law's rule now.</summary>
+    public static string RulesGroupDeleted(string group, int companies) =>
+        $"Kohandatud reeglite grupp „{group}“ kustutatud{(companies == 0 ? "" : $"; {CompaniesCount(companies)} jäi ilma grupita (MTA reeglid)")}.";
+
+    /// <summary>The log's word after a company leaves every group: it computes by the law's rule now.</summary>
+    public static string RulesGroupLeft(string company) => $"{CustomRulesTitle}: ettevõte {company} ei ole enam üheski grupis (MTA reeglid). {CustomRulesNextBuild}";
 
     /// <summary>The rules table's exemption cell where the company's custom rule sets it: the result, marked as the company's own.</summary>
     public static string RulesCustomCell(string result, ExemptionRule rule) => $"{result} ({(rule == ExemptionRule.On ? "sees" : "väljas")}, kohandatud)";
 
-    public static string RulesCustomTip(ExemptionRule rule) => rule == ExemptionRule.On
-        ? "Ettevõtte kohandatud reegel: maksuvaba tulu arvestatakse sellel liigil igale isikule, ka avalduseta."
-        : "Ettevõtte kohandatud reegel: maksuvaba tulu sellel liigil ei arvestata, kaardi märkest hoolimata.";
+    /// <summary>The tip of a rules table cell the company's rule sets, the rule's group named.</summary>
+    public static string RulesCustomTip(ExemptionRule rule, string? group = null) => rule == ExemptionRule.On
+        ? $"{CustomRuleOwner(group)}: maksuvaba tulu arvestatakse sellel liigil igale isikule, ka avalduseta."
+        : $"{CustomRuleOwner(group)}: maksuvaba tulu sellel liigil ei arvestata, kaardi märkest hoolimata.";
 
-    public const string RulesCustomIgnoredTip = "Ettevõtte kohandatud reeglites on sellel liigil maksuvaba tulu „sees“, kuid MTA maatriks ei luba siin maksuvaba tulu: reeglit ei rakendata.";
+    /// <summary>The tip of a rules table cell where the company's group saved an „on“ the type cannot have.</summary>
+    public static string RulesCustomIgnoredTip(string? group = null) =>
+        $"{(group is null ? "Ettevõtte grupi" : $"Grupi „{group}“")} kohandatud reeglites on sellel liigil maksuvaba tulu „sees“, kuid MTA maatriks ei luba siin maksuvaba tulu: reeglit ei rakendata.";
 
-    /// <summary>The Calculator's word beside the application's tick where the company's rule decides it for the type.</summary>
-    public static string CalculatorRuleText(ExemptionRule rule) => rule switch
+    /// <summary>The Calculator's word beside the application's tick where the company's group's rule decides it for the type.</summary>
+    public static string CalculatorRuleText(ExemptionRule rule, string? group = null) => rule switch
     {
-        ExemptionRule.On => "Ettevõtte kohandatud reegel: sellel liigil arvestatakse maksuvaba tulu alati, ka avalduseta.",
-        ExemptionRule.Off => "Ettevõtte kohandatud reegel: sellel liigil maksuvaba tulu ei arvestata.",
+        ExemptionRule.On => $"{CustomRuleOwner(group)}: sellel liigil arvestatakse maksuvaba tulu alati, ka avalduseta.",
+        ExemptionRule.Off => $"{CustomRuleOwner(group)}: sellel liigil maksuvaba tulu ei arvestata.",
         _ => "",
     };
 
@@ -2089,7 +2152,7 @@ internal static class UiText
         text.AppendLine(result.OwnPhrases ? SimOwnPhrases : SimBuiltInPhrases);
         if (result.CustomRules.InForce is { Count: > 0 } rules)
         {
-            text.AppendLine(CustomRulesInForceText(rules) + " (valitud ettevõtte omad)"); // the example computed as the company's month would be
+            text.AppendLine(CustomRulesInForceText(rules, result.CustomRulesGroup) + " (valitud ettevõtte omad)"); // the example computed as the company's month would be
         }
 
         text.AppendLine("Sammud:");

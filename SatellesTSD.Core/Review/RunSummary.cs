@@ -13,6 +13,9 @@ namespace SatellesTSD.Core.Review;
 /// <param name="CustomRules">The company's custom rules in force at the run (<see cref="Tax.CustomRules.InForce"/>), kept
 /// with the summary so „Viimane kokkuvõte…“ says what applied then; null or empty = none (a summary kept before custom
 /// rules reads so). Last, with a default, so an old summary's JSON reads.</param>
+/// <param name="CustomRulesGroup">The name of the company's group those rules were its by, kept with them (a group renamed or
+/// deleted later does not change what the summary said); null when the company was in none, or the summary is older than
+/// the groups — then no group is named.</param>
 public sealed record RunSummary(
     Guid CompanyId,
     string CompanyName,
@@ -25,7 +28,8 @@ public sealed record RunSummary(
     bool CheckedRegisters,
     bool CheckCompleted,
     IReadOnlyList<SummarySection> Sections,
-    IReadOnlyList<Tax.CustomRuleInForce>? CustomRules = null)
+    IReadOnlyList<Tax.CustomRuleInForce>? CustomRules = null,
+    string? CustomRulesGroup = null)
 {
     /// <summary>The custom rules in force at the run; empty when none were (or the summary is older than them).</summary>
     [System.Text.Json.Serialization.JsonIgnore]

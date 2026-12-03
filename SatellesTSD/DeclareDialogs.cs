@@ -105,16 +105,19 @@ public sealed class CalculatorDialog : FieldDialog
     private readonly TextBox _output = new() { ReadOnly = true, Multiline = true, Height = 220, ScrollBars = ScrollBars.Vertical, Font = new Font(FontFamily.GenericMonospace, 9f) };
     private readonly ToolTip _tips = new();
     private readonly CustomRules _customRules;
+    private readonly string? _customRulesGroup;
     private readonly Label _ruleNote = new() { AutoSize = true, MaximumSize = new Size(320, 0), ForeColor = SystemColors.GrayText };
     private bool _ownTick = true; // the application's tick as the accountant left it, given back on a type the rule leaves alone
     private bool _ruling; // the rule is setting the tick: not the accountant's own
 
     /// <param name="customRules">The custom rules of the company shown: the type chosen follows its own (on: the exemption
     /// applied, the tick set and shut; off: none, the tick cleared and shut; default: the tick as the accountant sets it).</param>
-    public CalculatorDialog(TaxRates? rates = null, CustomRules? customRules = null) : base(UiText.CalculatorTitle)
+    /// <param name="customRulesGroup">The name of the company's group those rules are its by, named beside the tick; null = none.</param>
+    public CalculatorDialog(TaxRates? rates = null, CustomRules? customRules = null, string? customRulesGroup = null) : base(UiText.CalculatorTitle)
     {
         _rates = rates ?? TaxRates.Year2026;
         _customRules = customRules ?? CustomRules.None;
+        _customRulesGroup = customRulesGroup;
         _type = Combo(PaymentTypes.All.Select(t => new Choice(t.Code, $"{t.Code} {t.NameEt}")), "10");
         Field(UiText.Amount, _amount);
         Field("", _direction);
@@ -185,9 +188,9 @@ public sealed class CalculatorDialog : FieldDialog
 
         _exemptionApplied.Enabled = rule == ExemptionRule.Default;
         _exemptionMonthly.Enabled = rule != ExemptionRule.Off;
-        _ruleNote.Text = UiText.CalculatorRuleText(rule);
+        _ruleNote.Text = UiText.CalculatorRuleText(rule, _customRulesGroup);
         _ruleNote.Visible = rule != ExemptionRule.Default;
-        _tips.SetToolTip(_exemptionApplied, rule == ExemptionRule.Default ? null : UiText.CalculatorRuleText(rule));
+        _tips.SetToolTip(_exemptionApplied, rule == ExemptionRule.Default ? null : UiText.CalculatorRuleText(rule, _customRulesGroup));
     }
 
     // the window tests drive the dialog through these

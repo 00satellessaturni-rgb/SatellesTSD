@@ -214,6 +214,10 @@ public sealed class BuildReport
     /// <see cref="Tax.CustomRules.InForce"/> once when any rule is in force.</summary>
     public Tax.CustomRules CustomRules { get; init; } = Tax.CustomRules.None;
 
+    /// <summary>The name of the company's group whose rules the build computed with, null when it is in none: the log names
+    /// it with the rules in force.</summary>
+    public string? CustomRulesGroup { get; init; }
+
     public int Count(LineChange change) => Persons.Sum(p => p.Lines.Count(l => l.Change == change));
 }
 

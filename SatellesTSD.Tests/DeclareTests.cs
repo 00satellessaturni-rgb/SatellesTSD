@@ -2383,7 +2383,7 @@ public class DeclareTests
         // come with them, or the person's pay is computed by the card alone
         using var box = Ready(minimum: true, mariEndBlank: true, salary: 300m);
         var rules = CustomRules.None.WithExemption("10", ExemptionRule.Off);
-        box.Store.SaveCustomRules(box.Company.Id, rules);
+        box.Store.GiveRules(box.Company.Id, rules);
         var report = box.Declarer.Build(box.Period.Id);
         var mari = Assert.Single(report.Persons, p => p.PersonId == box.Mari.Id);
         Assert.Contains(mari.Problems, p => p.StartsWith(PeriodDeclarer.NoEmploymentInMonth, StringComparison.Ordinal) && p.Contains("names no end date", StringComparison.Ordinal));

@@ -30,17 +30,20 @@ public sealed class RulesDialog : Form
     private readonly TextBox _notes = new() { ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill };
     private readonly ToolTip _tips = new();
     private readonly CustomRules _customRules;
+    private readonly string? _customRulesGroup; // named in a marked cell's tip, whose rule it is
     private Font? _bold;
     private readonly Label _customLine = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 2, 6, 4) };
 
     /// <param name="customRules">The custom rules of the company shown (Seaded › „Kohandatud reeglid…“), applied to the case
     /// drawn as the build applies them; none = the law's rule alone.</param>
-    public RulesDialog(TaxRates? rates, int year, CustomRules? customRules = null)
+    /// <param name="customRulesGroup">The name of the company's group the rules are its by, named with them; null = none.</param>
+    public RulesDialog(TaxRates? rates, int year, CustomRules? customRules = null, string? customRulesGroup = null)
     {
         _rates = rates ?? TaxRates.Year2026;
         _customRules = customRules ?? CustomRules.None;
-        // named above the grid, or none: a cell the company's rule sets is marked in the grid itself
-        _customLine.Text = UiText.CustomRulesInForceText(_customRules.InForce);
+        _customRulesGroup = customRulesGroup;
+        // named above the grid with their group, or none: a cell the company's rule sets is marked in the grid itself
+        _customLine.Text = UiText.CustomRulesInForceText(_customRules.InForce, customRulesGroup);
         Text = UiText.RulesTitle(rates is null ? 2026 : year);
         Size = new Size(1280, 760);
         StartPosition = FormStartPosition.CenterParent;
@@ -196,13 +199,13 @@ public sealed class RulesDialog : Form
             if (row.Customised)
             {
                 mvt.Value = UiText.RulesCustomCell((string)mvt.Value!, row.Exemption);
-                mvt.ToolTipText = UiText.RulesCustomTip(row.Exemption);
+                mvt.ToolTipText = UiText.RulesCustomTip(row.Exemption, _customRulesGroup);
                 mvt.Style.BackColor = Color.LightYellow;
                 mvt.Style.Font = _bold ??= new Font(_grid.Font, FontStyle.Bold); // one font for every redraw
             }
             else if (row.ExemptionRuleIgnored)
             {
-                mvt.ToolTipText = UiText.RulesCustomIgnoredTip;
+                mvt.ToolTipText = UiText.RulesCustomIgnoredTip(_customRulesGroup);
             }
 
             if (!row.PayeeMatches)

@@ -305,6 +305,10 @@ public sealed class ReviewView
     /// none are saved); the run summary records <see cref="Tax.CustomRules.InForce"/> from them.</summary>
     public Tax.CustomRules CustomRules { get; init; } = Tax.CustomRules.None;
 
+    /// <summary>The name of the company's group of custom rules at the load (<see cref="Store.RulesGroup"/>), null when it is
+    /// in none: whatever names the rules in force names the group too.</summary>
+    public string? CustomRulesGroup { get; init; }
+
     /// <summary>The payments marked to declare that the lines will not hold, as the review stands: the ticked payments the
     /// review refuses and, under the totals cut, those held with their type by a refused one. What the accountant chose is
     /// not counted (excluded, unticked, another currency, money in), nor what is not declared by default; the build's own

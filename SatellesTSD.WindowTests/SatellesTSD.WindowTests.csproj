@@ -34,6 +34,7 @@
     <!-- the review fixture (fake data) and the xlsx idiom, shared with the Core tests -->
     <Compile Include="..\SatellesTSD.Tests\ReviewFixtures.cs" Link="Shared\ReviewFixtures.cs" />
     <Compile Include="..\SatellesTSD.Tests\Tables.cs" Link="Shared\Tables.cs" />
+    <Compile Include="..\SatellesTSD.Tests\StoreRules.cs" Link="Shared\StoreRules.cs" />
     <None Include="..\schemas\apa-tsd\**" Link="schemas\apa-tsd\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

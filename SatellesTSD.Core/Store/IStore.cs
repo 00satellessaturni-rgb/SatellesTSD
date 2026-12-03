@@ -17,18 +17,38 @@ public interface IStore : IImportStore, IMatchStore, ILookupStore, IReviewStore
 
     void UpdateCompany(Company company);
 
-    /// <summary>The company's custom rules (Seaded → „Kohandatud reeglid…“), <see cref="Tax.CustomRules.None"/> when none
-    /// were saved (or the store is older than them). A build and the review read them as they stand: a month reaches new
-    /// rules at its next build, a month past Draft is never rebuilt by them.</summary>
+    /// <summary>The company's custom rules (Seaded → „Kohandatud reeglid…“): its group's (<see cref="CompanyRulesGroup"/>),
+    /// <see cref="Tax.CustomRules.None"/> when it is in no group (or the store is older than the groups). A build and the
+    /// review read them as they stand: a month reaches new rules at its next build, a month past Draft is never rebuilt by them.</summary>
     Tax.CustomRules CustomRules(Guid companyId);
 
-    /// <summary>Keeps the company's custom rules in place of the ones before; an empty set takes them away (no custom rule).
-    /// The company must be in the store.</summary>
-    void SaveCustomRules(Guid companyId, Tax.CustomRules rules);
+    /// <summary>The groups of custom rules: the built-in one first, then the others by name. Empty for a store older than them.</summary>
+    IReadOnlyList<RulesGroup> RulesGroups();
 
-    /// <summary>Keeps the same custom rules for every company of the store, in one transaction (the dialog's „Rakenda kõigile
-    /// ettevõtetele“).</summary>
-    void SaveCustomRulesToAll(Tax.CustomRules rules);
+    /// <summary>A new group with no rules and no company. Refused (<see cref="RulesGroupException"/>) for a blank name or one
+    /// another group has (trimmed, case ignored).</summary>
+    RulesGroup AddRulesGroup(string name);
+
+    /// <summary>Gives a group another name; refused for the built-in group, a blank name or one another group has. The
+    /// group must be in the store.</summary>
+    void RenameRulesGroup(Guid groupId, string name);
+
+    /// <summary>Deletes a group; its companies go to no group (the law's rule) in the same transaction. Refused for the
+    /// built-in group. The group must be in the store.</summary>
+    void DeleteRulesGroup(Guid groupId);
+
+    /// <summary>Keeps the group's rules in place of the ones before (an empty set: the group has none). The group must be in the store.</summary>
+    void SaveRulesGroupRules(Guid groupId, Tax.CustomRules rules);
+
+    /// <summary>Puts the company in the group — out of the one it was in, a company is in at most one — or in none (null).
+    /// The company and the group must be in the store.</summary>
+    void SetCompanyRulesGroup(Guid companyId, Guid? groupId);
+
+    /// <summary>The company's group with its rules, null when it is in none.</summary>
+    RulesGroup? CompanyRulesGroup(Guid companyId);
+
+    /// <summary>Each company's group, by company id: a company in no group is not listed (the dialog's tick list).</summary>
+    IReadOnlyDictionary<Guid, Guid> CompanyRulesGroups();
 
     /// <summary>Adds a person; the returned record carries the assigned id.</summary>
     Person AddPerson(Person person);

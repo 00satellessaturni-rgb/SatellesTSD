@@ -93,7 +93,9 @@ public sealed class ReviewWorkspace(IStore store, TaxRates? rates = null, TimePr
     {
         var period = FindPeriod(periodId);
         var company = _store.Companies().First(c => c.Id == period.CompanyId);
-        _rulesOfLoad = _store.CustomRules(company.Id);
+        // the company's group and its rules in one read, so the name the view carries is the one of the rules it carries
+        var group = _store.CompanyRulesGroup(company.Id);
+        _rulesOfLoad = group?.Rules ?? CustomRules.None;
         var files = _store.PeriodImports(periodId);
         var storedRun = _store.MatchRun(periodId);
         var run = storedRun is null ? null : _store.LoadMatchResult(periodId);
@@ -445,6 +447,7 @@ public sealed class ReviewWorkspace(IStore store, TaxRates? rates = null, TimePr
             Problems = run?.Problems ?? [],
             RowsLeftOut = leftOut,
             CustomRules = _rulesOfLoad,
+            CustomRulesGroup = group?.Name,
         };
 
         void Place(ReviewPayment payment)

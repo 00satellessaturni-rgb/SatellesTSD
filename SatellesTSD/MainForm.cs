@@ -361,23 +361,24 @@ public sealed class MainForm : Form
     /// <summary>Takes the rules panel instead of showing it (the tests drive it). Shown modal by default.</summary>
     internal Action<RulesDialog>? RulesOpening;
 
-    /// <summary>The custom rules of the company shown, as the store holds them now (none with no company, or a store that
-    /// cannot be read just now — the tools then show the law's rule alone, as without custom rules).</summary>
-    private CustomRules ShownCustomRules()
+    /// <summary>The custom rules of the company shown and the name of the group they are its by, as the store holds them now
+    /// (none with no company, a company in no group, or a store that cannot be read just now — the tools then show the law's
+    /// rule alone, as without custom rules). Read in one call, so the name is always the rules' own group's.</summary>
+    private (CustomRules Rules, string? Group) ShownCustomRules()
     {
         if (_services is null || SelectedCompany is not { } company)
         {
-            return CustomRules.None;
+            return (CustomRules.None, null);
         }
 
         try
         {
-            return _services.Store.CustomRules(company.Id);
+            return _services.Store.CompanyRulesGroup(company.Id) is { } group ? (group.Rules, group.Name) : (CustomRules.None, null);
         }
         catch (Exception e)
         {
             Log($"{UiText.CustomRulesTitle}: {UiText.Problem}: {UiText.Worded(e) ?? e.Message}");
-            return CustomRules.None;
+            return (CustomRules.None, null);
         }
     }
 
@@ -390,8 +391,9 @@ public sealed class MainForm : Form
     /// <summary>Takes the Calculator instead of showing it (the tests drive it). Shown modal by default.</summary>
     internal Action<CalculatorDialog>? CalculatorOpening;
 
-    /// <summary>The company's custom rules (Seaded › „Kohandatud reeglid…“). A save reloads the month shown, so the review's
-    /// checks follow the new rules at once; the lines follow at the month's next build — nothing is rebuilt here.</summary>
+    /// <summary>The custom rules' groups (Seaded › „Kohandatud reeglid…“), opened on the company shown's group. A save reloads
+    /// the month shown, so the review's checks follow the new rules at once; the lines follow at the month's next build —
+    /// nothing is rebuilt here.</summary>
     private void ShowCustomRules()
     {
         if (_services is null || _busy || SelectedCompany is not { } company)
@@ -409,7 +411,7 @@ public sealed class MainForm : Form
         try
         {
             using var dialog = new CustomRulesDialog(_services.Store, company, Log);
-            DialogLayout.Keep(dialog, _settings, "customRules");
+            DialogLayout.Keep(dialog, _settings, "rulesGroups"); // a new key: the groups' dialog is wider, with splitters, than the one-company dialog kept under "customRules"
             if (CustomRulesOpening is { } take)
             {
                 take(dialog);
@@ -434,7 +436,8 @@ public sealed class MainForm : Form
     /// <summary>The Calculator, following the custom rule of the type chosen for the company shown.</summary>
     private void ShowCalculator()
     {
-        using var dialog = new CalculatorDialog(customRules: ShownCustomRules());
+        var (rules, group) = ShownCustomRules();
+        using var dialog = new CalculatorDialog(customRules: rules, customRulesGroup: group);
         if (CalculatorOpening is { } take)
         {
             take(dialog);
@@ -449,7 +452,8 @@ public sealed class MainForm : Form
     private void ShowRules()
     {
         var year = _view?.Period.Year ?? 2026;
-        using var dialog = new RulesDialog(TaxRates.For(year), year, ShownCustomRules());
+        var (rules, group) = ShownCustomRules();
+        using var dialog = new RulesDialog(TaxRates.For(year), year, rules, group);
         DialogLayout.Keep(dialog, _settings, "rules");
         if (RulesOpening is { } take)
         {
@@ -468,7 +472,8 @@ public sealed class MainForm : Form
     private void ShowSimulation()
     {
         var month = _view?.Period is { } period ? (period.Year, period.Month) : (DateTime.Today.AddMonths(-1).Year, DateTime.Today.AddMonths(-1).Month);
-        using var dialog = new SimulationDialog(month.Item1, month.Item2, Path.Combine(AppContext.BaseDirectory, "schemas", "apa-tsd"), _services?.Store.SavedMatchCatalog(), _settings.TwoContractsRule, ShownCustomRules());
+        var (rules, group) = ShownCustomRules();
+        using var dialog = new SimulationDialog(month.Item1, month.Item2, Path.Combine(AppContext.BaseDirectory, "schemas", "apa-tsd"), _services?.Store.SavedMatchCatalog(), _settings.TwoContractsRule, rules, group);
         DialogLayout.Keep(dialog, _settings, "simulation");
         if (SimulationOpening is { } take)
         {
@@ -1168,7 +1173,7 @@ public sealed class MainForm : Form
             Log($"{UiText.BuildLines} ({(mode == Core.Declare.DeclarationMode.TotalsPerType ? UiText.ModeTotals : UiText.ModeEach)}): {report.Count(LineChange.New)} uut, {report.Count(LineChange.Replaced)} asendatud, {report.Count(LineChange.Changed)} muudatust (M), {report.Count(LineChange.Cancelled)} tühistust (T), {report.Count(LineChange.Kept)} jäi, {report.Count(LineChange.Deleted)} kustutatud");
             if (report.CustomRules.InForce is { Count: > 0 } rules)
             {
-                Log("   " + UiText.CustomRulesInForceText(rules)); // once a build: the company's own rules the lines were computed with
+                Log("   " + UiText.CustomRulesInForceText(rules, report.CustomRulesGroup)); // once a build: the company's own rules the lines were computed with
             }
             foreach (var person in report.Persons)
             {

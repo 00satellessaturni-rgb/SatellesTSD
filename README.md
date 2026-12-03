@@ -66,13 +66,18 @@ lists every layout in force, reads a `.json` file holding one layout or a list o
 files are read by them at once, a stored file by **Loe uuesti** in Failid), writes
 them all to a file with **Salvesta paigutused faili…** — the shape to start from: copy the nearest layout, change
 the header, keep its id so the search's filters still apply to it — and deletes one of yours, the built-in
-coming back; **Kohandatud reeglid…**, the company's own rules: for now the basic exemption per payment type, **Vaikimisi**
-(MTA's matrix and the card's „Maksuvaba tulu avaldus“, as without a rule), **Sees** (applied for every person, the card's
-tick or not; with no tick the legal monthly amount) or **Väljas** (never applied on the type, whatever the card says) —
-Sees and Väljas only on the types MTA's matrix allows the exemption on. They are kept per company in the store and saved
-to every company of it while **Rakenda kõigile ettevõtetele** is ticked (the default); **Taasta vaikimisi** puts every
-type back. The review checks by them at once; a month's lines take them at its next **Koosta read**, whose log names the
-rules in force. **Reeglite tabel…** marks the cells they set ("väljas, kohandatud") and names them above the grid,
+coming back; **Kohandatud reeglid…**, custom rules kept per group of companies: for now the basic exemption per payment
+type, **Vaikimisi** (MTA's matrix and the card's „Maksuvaba tulu avaldus“, as without a rule), **Sees** (applied for
+every person, the card's tick or not; with no tick the legal monthly amount) or **Väljas** (never applied on the type,
+whatever the card says) — Sees and Väljas only on the types MTA's matrix allows the exemption on. The dialog lists the
+groups — the built-in **Vaikimisi grupp** first, which can be edited but not renamed or deleted, then your own, added with
+**Lisa…**, renamed with **Nimeta ümber…** and deleted with **Kustuta** (a group with companies asks first, naming how
+many; they are left in no group) — and, for the group picked, its rules and the store's companies with a tick for those
+in it. A company is in one group at a time or in none: ticking it in a group moves it out of the one named beside it,
+and a company in no group computes by MTA's rules alone. **Taasta vaikimisi** puts every type of the group back;
+**Salvesta** writes every change in one go (or none, if one is refused), **Loobu** drops them. The review checks by
+them at once; a month's lines take them at its next **Koosta read**, whose log names the rules in force and their group.
+**Reeglite tabel…** marks the cells they set ("väljas, kohandatud") and names them and the group above the grid,
 **Simulatsioon…** runs the example with them, and **Kalkulaator…** sets and shuts the application's tick for a type they
 decide);
 the toolbar keeps the company and the month. Every table sorts on a header
@@ -103,7 +108,8 @@ person picked, every payment of the month, one per category, the payments withou
    lists the persons or rows it concerns, and a double-click on a person goes to them in the main window. A check
    stopped midway is summarised by what it got to, and says so. **Periood › Viimane kokkuvõte…** opens the
    company's latest summary again, after a restart too. Its header names the custom rules (Seaded › Kohandatud
-   reeglid…) that were in force at the run, if any — kept with the summary, so a later change does not rewrite it.
+   reeglid…) that were in force at the run, if any, and the group they were the company's by — kept with the summary,
+   so a later change or a renamed group does not rewrite it.
 4. **Kontrolli registrid**: residency from EMTA, II-pillar membership and rate from Pensionikeskus, one
    person at a time; the person panel shows what was found and lets you confirm or set the facts by hand. A second
    run in the month reuses the answers it has; **Kontrolli registrist** on the person's card asks both registers

@@ -391,7 +391,7 @@ public class ReportTests
         Assert.Null(plain.At(2, 6).Note); // no rule: as before, no note
 
         // „väljas“ on the salary: the card's application gives nothing on Mari's month, said in the cell and its note
-        box.Store.SaveCustomRules(box.Company.Id, CustomRules.None.WithExemption("10", ExemptionRule.Off));
+        box.Store.GiveRules(box.Company.Id, CustomRules.None.WithExemption("10", ExemptionRule.Off));
         var off = box.Build();
         var mari = off.Sheet(ReportText.InterimSheet)!.At(2, 6);
         Assert.Equal((ReportCellKind.Text, ReportText.TaxFreeNone, ReportText.TaxFreeByCustomRule(given: false)), (mari.Kind, mari.Text, mari.Note));
@@ -399,7 +399,7 @@ public class ReportTests
 
         // „sees“ without the application: the law's allowance, a number, with its note — written as an Excel comment
         box.Workspace.SavePerson(box.View.Persons[0].Person! with { BasicExemptionApplied = false, BasicExemptionMonthly = null });
-        box.Store.SaveCustomRules(box.Company.Id, CustomRules.None.WithExemption("10", ExemptionRule.On));
+        box.Store.GiveRules(box.Company.Id, CustomRules.None.WithExemption("10", ExemptionRule.On));
         var on = box.Build();
         var given = on.Sheet(ReportText.InterimSheet)!.At(2, 6);
         Assert.Equal((ReportCellKind.Number, TaxRates.Year2026.BasicExemptionMonth, ReportText.TaxFreeByCustomRule(given: true)), (given.Kind, given.Number, given.Note));
