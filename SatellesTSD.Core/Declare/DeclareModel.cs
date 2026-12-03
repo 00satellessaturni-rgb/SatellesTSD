@@ -210,6 +210,10 @@ public sealed class BuildReport
     /// <summary>The notes' English, "CODE: sentence".</summary>
     public IReadOnlyList<string> Problems => Notes.Select(n => n.Text).ToList();
 
+    /// <summary>The company's custom rules the build computed with (none when none are saved): the build's log names
+    /// <see cref="Tax.CustomRules.InForce"/> once when any rule is in force.</summary>
+    public Tax.CustomRules CustomRules { get; init; } = Tax.CustomRules.None;
+
     public int Count(LineChange change) => Persons.Sum(p => p.Lines.Count(l => l.Change == change));
 }
 

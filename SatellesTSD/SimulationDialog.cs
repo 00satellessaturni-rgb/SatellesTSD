@@ -22,6 +22,8 @@ public sealed class SimulationDialog : Form
     private readonly string? _schemaRoot;
     private readonly string? _savedCatalog;
     private readonly TwoContractsRule _startRule;
+    private readonly CustomRules _customRules;
+    private readonly Label _rulesLine = new() { AutoSize = true, Padding = new Padding(12, 6, 0, 0) };
     private readonly ToolTip _tips = new();
     private readonly NumericUpDown _year = new() { Minimum = 2000, Maximum = 2100, Width = 70 };
     private readonly NumericUpDown _month = new() { Minimum = 1, Maximum = 12, Width = 50 };
@@ -68,9 +70,12 @@ public sealed class SimulationDialog : Form
     /// <param name="savedCatalog">The store in use's saved catalog document (the owner's phrases), so the example's rows are
     /// found as the app's own month finds them; null = the built-in phrases.</param>
     /// <param name="twoContracts">The window's two-contracts rule (decision 209), the example's to start with.</param>
-    public SimulationDialog(int year, int month, string? schemaRoot = null, string? savedCatalog = null, TwoContractsRule twoContracts = TwoContractsRule.SalaryToEmploymentContract)
+    /// <param name="customRules">The custom rules of the company shown (Seaded › „Kohandatud reeglid…“): the example is
+    /// computed with them, as that company's month would be; none = the law's rule alone.</param>
+    public SimulationDialog(int year, int month, string? schemaRoot = null, string? savedCatalog = null, TwoContractsRule twoContracts = TwoContractsRule.SalaryToEmploymentContract, CustomRules? customRules = null)
     {
         _startRule = twoContracts;
+        _customRules = customRules ?? CustomRules.None;
         _schemaRoot = schemaRoot;
         _savedCatalog = savedCatalog;
         Text = UiText.SimTitle;
@@ -81,6 +86,12 @@ public sealed class SimulationDialog : Form
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(4) };
         top.Controls.AddRange([Caption(UiText.SimMonth), _year, _month, Caption(UiText.SimRegisterLabel), _register, Caption(UiText.SimCut), _mode, Caption(UiText.TwoContractsMenu), _twoContracts]);
+        if (_customRules.InForce is { Count: > 0 } inForce)
+        {
+            // said before the run too: the example is the company's month, its own rules included
+            _rulesLine.Text = UiText.CustomRulesInForceText(inForce);
+            top.Controls.Add(_rulesLine);
+        }
         var card = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Padding = new Padding(4) };
         void Field(string label, Control control)
         {
@@ -236,6 +247,7 @@ public sealed class SimulationDialog : Form
     internal DataGridView RowsGrid => _rows;
     internal DataGridView LinesGrid => _lines;
     internal string ReviewText => _review.Text;
+    internal string RulesLineText => _rulesLine.Text;
     internal string XmlText => _xml.Text;
     internal Button RunButton => _run;
     internal Button OpenButton => _open;
@@ -481,7 +493,7 @@ public sealed class SimulationDialog : Form
         UseWaitCursor = true;
         try
         {
-            Result = Simulator.Run(scenario, _schemaRoot, savedCatalog: _savedCatalog);
+            Result = Simulator.Run(scenario, _schemaRoot, savedCatalog: _savedCatalog, customRules: _customRules);
             ShowResult(Result);
         }
         catch (Exception e)

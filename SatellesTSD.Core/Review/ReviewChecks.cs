@@ -56,7 +56,7 @@ public static class ReviewChecks
     /// a payment of no type is then asked, TWO_CONTRACTS, not NO_TYPE.</param>
     /// <param name="outsideTor">The payment is of "TÖR-väline palgad" and the person is not in the month's register (or the
     /// month has none): a payment of no type is then refused as OUTSIDE_TOR, not NO_TYPE.</param>
-    public static IReadOnlyList<Refusal> Of(Person? person, string? typeCode, decimal amount, bool amountOk, bool inPeriod, int year, TaxRates rates, string? currency = null, bool duplicate = false, Import.Direction direction = Import.Direction.Unknown, IReadOnlyList<string>? twoContracts = null, OutsideTorReason? outsideTor = null, string? foreignA1For = null)
+    public static IReadOnlyList<Refusal> Of(Person? person, string? typeCode, decimal amount, bool amountOk, bool inPeriod, int year, TaxRates rates, string? currency = null, bool duplicate = false, Import.Direction direction = Import.Direction.Unknown, IReadOnlyList<string>? twoContracts = null, OutsideTorReason? outsideTor = null, string? foreignA1For = null, CustomRules? customRules = null)
     {
         ArgumentNullException.ThrowIfNull(rates);
         var refusals = new List<Refusal>();
@@ -121,7 +121,7 @@ public static class ReviewChecks
         }
         else if (person is not null)
         {
-            refusals.AddRange(PaymentChecks.Check(type!, person.FactsFor(year, 1), amount, rates)); // the checks look at no fact the month places
+            refusals.AddRange(PaymentChecks.Check(type!, person.FactsFor(year, 1, customRules: customRules), amount, rates)); // the checks look at no fact the month places; the company's rules decide the exemption
         }
 
         return refusals;

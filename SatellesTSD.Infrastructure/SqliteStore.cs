@@ -122,6 +122,60 @@ public sealed partial class SqliteStore : IStore
         tx.Commit();
     }
 
+    public CustomRules CustomRules(Guid companyId) =>
+        HasCustomRulesTable
+            ? Core.Tax.CustomRules.FromJson(Query("SELECT rules_json FROM custom_rules WHERE company_id = $company", r => r.GetString(0), ("$company", G(companyId))).SingleOrDefault())
+            : Core.Tax.CustomRules.None;
+
+    public void SaveCustomRules(Guid companyId, CustomRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        using var tx = Tx();
+        if (Scalar<long>("SELECT COUNT(*) FROM company WHERE id = $id", ("$id", G(companyId))) == 0)
+        {
+            throw new KeyNotFoundException($"Company {companyId} is not in the store.");
+        }
+
+        WriteCustomRules(companyId, rules);
+        tx.Commit();
+    }
+
+    public void SaveCustomRulesToAll(CustomRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        using var tx = Tx();
+        foreach (var company in Companies())
+        {
+            WriteCustomRules(company.Id, rules);
+        }
+
+        tx.Commit();
+    }
+
+    /// <summary>One company's row: the rules as JSON, or no row for no custom rule — so a company without one reads exactly
+    /// as one of a store older than custom rules.</summary>
+    private void WriteCustomRules(Guid companyId, CustomRules rules)
+    {
+        if (rules.IsEmpty)
+        {
+            Exec("DELETE FROM custom_rules WHERE company_id = $company", ("$company", G(companyId)));
+            return;
+        }
+
+        Exec(
+            """
+            INSERT INTO custom_rules (company_id, rules_json, changed_at) VALUES ($company, $json, $at)
+            ON CONFLICT (company_id) DO UPDATE SET rules_json = excluded.rules_json, changed_at = excluded.changed_at
+            """,
+            ("$company", G(companyId)), ("$json", rules.ToJson()), ("$at", T(Now())));
+    }
+
+    private bool _hasCustomRulesTable;
+
+    /// <summary>Whether the store has the v17 table: a store opened at an older version (the upgrade tests) has none, and
+    /// its companies read as having no custom rule. Asked again until it is there, so an upgrade of the open store is seen.</summary>
+    private bool HasCustomRulesTable => _hasCustomRulesTable || (_hasCustomRulesTable = Scalar<long>("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'custom_rules'") > 0);
+
     private bool _hasPayMonthColumn;
 
     /// <summary>Whether the company table carries the v16 column: a store opened at an older version (the upgrade tests) has
@@ -1354,6 +1408,16 @@ public sealed partial class SqliteStore : IStore
             person_id TEXT NOT NULL REFERENCES person(id),
             amount    TEXT NOT NULL,
             PRIMARY KEY (period_id, person_id)
+        );
+        """,
+
+        // v17 — the company's custom rules (Seaded → „Kohandatud reeglid…“): for now the basic exemption on or off by payment
+        // type, kept as JSON so later kinds need no new table. No row = no custom rule, as every earlier company has.
+        """
+        CREATE TABLE custom_rules (
+            company_id TEXT PRIMARY KEY REFERENCES company(id),
+            rules_json TEXT NOT NULL,
+            changed_at TEXT NOT NULL
         );
         """,
     ];

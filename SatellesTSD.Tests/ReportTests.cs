@@ -383,6 +383,35 @@ public class ReportTests
     }
 
     [Fact]
+    public void The_Maksuvaba_cell_follows_the_companys_custom_rule_and_notes_where_it_changed_the_cards_word()
+    {
+        using var box = Ready();
+        var plain = box.Build().Sheet(ReportText.InterimSheet)!;
+        Assert.Equal("700", Texts(plain, 2)[5]);
+        Assert.Null(plain.At(2, 6).Note); // no rule: as before, no note
+
+        // „väljas“ on the salary: the card's application gives nothing on Mari's month, said in the cell and its note
+        box.Store.SaveCustomRules(box.Company.Id, CustomRules.None.WithExemption("10", ExemptionRule.Off));
+        var off = box.Build();
+        var mari = off.Sheet(ReportText.InterimSheet)!.At(2, 6);
+        Assert.Equal((ReportCellKind.Text, ReportText.TaxFreeNone, ReportText.TaxFreeByCustomRule(given: false)), (mari.Kind, mari.Text, mari.Note));
+        Assert.Equal(("700", null), (Texts(off.Sheet(ReportText.InterimSheet)!, 3)[5], off.Sheet(ReportText.InterimSheet)!.At(3, 6).Note)); // no salary of his: the card's word
+
+        // „sees“ without the application: the law's allowance, a number, with its note — written as an Excel comment
+        box.Workspace.SavePerson(box.View.Persons[0].Person! with { BasicExemptionApplied = false, BasicExemptionMonthly = null });
+        box.Store.SaveCustomRules(box.Company.Id, CustomRules.None.WithExemption("10", ExemptionRule.On));
+        var on = box.Build();
+        var given = on.Sheet(ReportText.InterimSheet)!.At(2, 6);
+        Assert.Equal((ReportCellKind.Number, TaxRates.Year2026.BasicExemptionMonth, ReportText.TaxFreeByCustomRule(given: true)), (given.Kind, given.Number, given.Note));
+        using var written = new ClosedXML.Excel.XLWorkbook(new MemoryStream(ReportWriter.ToBytes(on)));
+        var cell = written.Worksheet(ReportText.InterimSheet).Cell(2, 6);
+        Assert.Equal((double)TaxRates.Year2026.BasicExemptionMonth, cell.GetDouble());
+        Assert.True(cell.HasComment);
+        Assert.Equal(ReportText.TaxFreeByCustomRule(given: true), cell.GetComment().Text);
+        Assert.False(written.Worksheet(ReportText.InterimSheet).Cell(3, 6).HasComment);
+    }
+
+    [Fact]
     public void The_written_workbook_reads_back_with_typed_cells_and_the_register_sheet_is_still_a_register()
     {
         using var box = Ready();

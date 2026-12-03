@@ -59,6 +59,16 @@ public static class PaymentChecks
     /// optional, and MTA judges by its own register (decision 144).</summary>
     public const string ExemptionNotEea = "EXEMPTION_NOT_EEA";
 
+    /// <summary>The second figure of <see cref="ExemptionNotEea"/> when the exemption is applied by the company's custom rule
+    /// on the type (Seaded → „Kohandatud reeglid…“) and the card has no application: unticking the card is no way out, the
+    /// rule's „Vaikimisi“ or „Väljas“ is (or a corrected country).</summary>
+    public const string ExemptionByCustomRule = "customRule";
+
+    /// <summary>The second figure of <see cref="ExemptionNotEea"/> when the custom rule has the exemption on for the type and
+    /// the card's application is ticked as well: either alone applies it, so the rule's „Vaikimisi“ alone does not help —
+    /// the card's tick goes with it, or the rule says „Väljas“ (or the country is corrected).</summary>
+    public const string ExemptionByCustomRuleAndCard = "customRuleAndCard";
+
     /// <summary>The EEA states by ISO 3166 alpha-2 code: the EU's twenty-seven, Iceland, Liechtenstein, Norway. Greece
     /// also as EL, the code MTA's A1 list uses.</summary>
     public static readonly IReadOnlySet<string> EeaCountries = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -189,12 +199,23 @@ public static class PaymentChecks
 
         // outside the amount's block above: the tick alone applies the full legal exemption. Asked of the engine's own
         // flags, so a payment it exempts nothing on (a 0 % treaty rate, an Estonian A1) is not refused; for a
-        // non-resident the flags never throw (the funded pension is not theirs)
-        if (facts.Residency == Residency.NonResident && facts.BasicExemptionApplied
+        // non-resident the flags never throw (the funded pension is not theirs). The flags say whether the exemption is
+        // applied — the card's tick, or the payer's custom rule on the type without it (off: nothing exempted, nothing refused)
+        if (facts.Residency == Residency.NonResident
             && OutsideEea(facts.ResidenceCountry)
             && EffectiveFlags.Of(type, facts).ExemptionKind != ExemptionKind.None)
         {
-            refusals.Add(new Refusal(ExemptionNotEea, $"The basic exemption is applied, but the country of tax residence on the card ({facts.ResidenceCountry.Trim().ToUpperInvariant()}) is outside the EEA; a non-resident gets the exemption only as an EEA resident with a residency certificate (MTA refuses it, KR_MVT_06). Untick the exemption or correct the country.", [facts.ResidenceCountry.Trim().ToUpperInvariant()]));
+            var country = facts.ResidenceCountry.Trim().ToUpperInvariant();
+            // where the company's custom rule has the exemption on for the type, unticking the card alone changes nothing: the
+            // refusal says so by a second figure, and the window words it. Which remedy works turns on the card's tick (with
+            // it, the rule's default still applies the exemption), so the figure tells the two apart. The one person's fix
+            // (the country) comes first: a rule change reaches everyone paid on the type
+            const string Rule = "a non-resident gets the exemption only as an EEA resident with a residency certificate (MTA refuses it, KR_MVT_06). If the country is wrong, correct it on the card";
+            refusals.Add(facts.ExemptionForcedOn(type)
+                ? facts.BasicExemptionApplied
+                    ? new Refusal(ExemptionNotEea, $"The basic exemption is applied on type {type.Code} by the company's custom rule and by the card's application, but the country of tax residence on the card ({country}) is outside the EEA; {Rule}. Otherwise untick the card's application and set the type's rule back to the default, or set the rule off; a rule change applies to everyone paid on the type.", [country, ExemptionByCustomRuleAndCard])
+                    : new Refusal(ExemptionNotEea, $"The basic exemption is applied on type {type.Code} by the company's custom rule, but the country of tax residence on the card ({country}) is outside the EEA; {Rule}. Otherwise set the type's rule back to the default or off; a rule change applies to everyone paid on the type.", [country, ExemptionByCustomRule])
+                : new Refusal(ExemptionNotEea, $"The basic exemption is applied, but the country of tax residence on the card ({country}) is outside the EEA; a non-resident gets the exemption only as an EEA resident with a residency certificate (MTA refuses it, KR_MVT_06). Untick the exemption or correct the country.", [country]));
         }
 
         if (TreatyRateRefused(type, facts) && type.IncomeTaxRate is { } ownRate && facts.TreatyIncomeTaxRate is { } treaty)

@@ -2377,6 +2377,23 @@ public class DeclareTests
     }
 
     [Fact]
+    public void A_month_no_day_of_which_counts_keeps_the_companys_custom_rules()
+    {
+        // the build makes the facts afresh where no day counts (an ended row that names no end): the company's rules must
+        // come with them, or the person's pay is computed by the card alone
+        using var box = Ready(minimum: true, mariEndBlank: true, salary: 300m);
+        var rules = CustomRules.None.WithExemption("10", ExemptionRule.Off);
+        box.Store.SaveCustomRules(box.Company.Id, rules);
+        var report = box.Declarer.Build(box.Period.Id);
+        var mari = Assert.Single(report.Persons, p => p.PersonId == box.Mari.Id);
+        Assert.Contains(mari.Problems, p => p.StartsWith(PeriodDeclarer.NoEmploymentInMonth, StringComparison.Ordinal) && p.Contains("names no end date", StringComparison.Ordinal));
+        var line = Assert.Single(box.Lines);
+        Assert.True(box.Mari.BasicExemptionApplied); // the card's application stands; „väljas“ wins over it
+        Assert.Equal((ExemptionKind.None, 0m), (line.Result!.ExemptionKind, line.Result.ExemptionUsed));
+        Assert.Equal(rules, line.Facts!.CustomRules);
+    }
+
+    [Fact]
     public void An_ended_row_without_an_end_date_owes_no_minimum_unless_the_card_says_kaasa()
     {
         // the fifth audit, item 16: kande olek 4 with no readable end is in force on no day (decision 181), so the share

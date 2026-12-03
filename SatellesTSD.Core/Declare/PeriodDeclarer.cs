@@ -47,6 +47,12 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
     public const string FactsOfAnotherDay = "FACTS_OF_ANOTHER_DAY";
     public const string NoResidenceCountry = "NO_RESIDENCE_COUNTRY";
 
+    /// <summary>A note of the build, not a refusal: the company's custom rules hold the basic exemption „on“ for a type whose
+    /// matrix column V says no (MTA refuses MVT on it) or a code the table does not know — the rule is ignored, the type is
+    /// computed by the law's rule; the types are its <see cref="BuildNote.Items"/>. Said once per build, among the period's
+    /// notes.</summary>
+    public const string CustomRuleIgnored = "CUSTOM_RULE_IGNORED";
+
     /// <summary>A note, not a refusal: the card has "Vanaduspensionil" ticked and the minimum on (decision 237).</summary>
     public const string MinimumWithPension = "MINIMUM_WITH_PENSION";
 
@@ -338,6 +344,15 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
             ?? throw new DeclareException(RatesMissing, $"This version knows no tax rates for {period.Year}; the month's lines cannot be built until a version that does.")
             { Subject = period.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) };
         var allocator = new MonthAllocator(new TaxEngine(rates));
+        // the company's custom rules, as the review just loaded them from the store: every person's facts carry them, so the
+        // engine applies them; a saved „on“ a type cannot have is ignored, and said once for the build
+        var rules = view.CustomRules;
+        if (rules.IgnoredOn is { Count: > 0 } ignored)
+        {
+            problems.Add(new BuildNote(CustomRuleIgnored, $"{CustomRuleIgnored}: the company's custom rules have the basic exemption on for type {string.Join(", ", ignored)}, which MTA's matrix does not allow it on (or the app does not know the type); the rule is ignored, the type is computed by the law's rule. To remove it, open Seaded → Kohandatud reeglid… and press Salvesta.")
+            { Items = ignored.ToList() });
+        }
+
         var work = new WorkAbilityContext(_store.Companies().First(c => c.Id == period.CompanyId).WagesPaidFollowingMonth, _store.WorkAbilityAmounts(period.Id), rates);
         // whether the month was searched against a register: only then does a person it does not list have no employment in it
         var monthHasRegister = view.StoredRun?.TorSheetId is not null || view.Persons.Any(p => p.Register is not null);
@@ -354,7 +369,7 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
                     continue;
                 }
 
-                builds.Add(BuildPerson(period, reviewPerson, persons[reviewPerson.PersonId!.Value], bySource, claimed, allocator, mode, monthHasRegister, work));
+                builds.Add(BuildPerson(period, reviewPerson, persons[reviewPerson.PersonId!.Value], bySource, claimed, allocator, mode, monthHasRegister, work, rules));
             }
 
             // what nobody claimed is declared no more: a draft goes, a line on the server gets its T
@@ -387,10 +402,10 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
             }
         });
 
-        return new BuildReport { Period = period, Persons = builds, Notes = problems };
+        return new BuildReport { Period = period, Persons = builds, Notes = problems, CustomRules = rules };
     }
 
-    private PersonBuild BuildPerson(Period period, ReviewPerson reviewPerson, Person person, Dictionary<string, StoredPayment> bySource, HashSet<string> claimed, MonthAllocator allocator, DeclarationMode mode, bool monthHasRegister, WorkAbilityContext work)
+    private PersonBuild BuildPerson(Period period, ReviewPerson reviewPerson, Person person, Dictionary<string, StoredPayment> bySource, HashSet<string> claimed, MonthAllocator allocator, DeclarationMode mode, bool monthHasRegister, WorkAbilityContext work, CustomRules rules)
     {
         var name = $"{person.LastName} {person.FirstName}";
         var lines = new List<BuiltLine>();
@@ -574,7 +589,7 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
                 references[zeroSource] = (MinimumSource, null, null);
                 Withdraw([zeroSource], MinimumHeld);
             }
-            else if (PaymentChecks.Check(zeroType, person.FactsFor(period.Year, period.Month, 1m), 0m, _rates)
+            else if (PaymentChecks.Check(zeroType, person.FactsFor(period.Year, period.Month, 1m, rules), 0m, _rates)
                 .FirstOrDefault(r => r.Code is PaymentChecks.PensionNotChecked or PaymentChecks.PensionRateUnknown or PaymentChecks.PensionRateInvalid) is { } pension)
             {
                 // the zero line's type withholds the funded pension where the person is a resident with no foreign A1: a status
@@ -674,7 +689,7 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
         }
 
         var share = MonthShare(entry, reviewPerson.Register?.Entries ?? [], period.Year, period.Month, include);
-        var facts = person.FactsFor(period.Year, period.Month, share);
+        var facts = person.FactsFor(period.Year, period.Month, share, rules); // the company's custom rules as the store holds them now: a month reaches new rules at its next build
         var fromRegisters = person.ResidencySource == LookupSource.Emta || person.PensionSource is LookupSource.Pensionikeskus or LookupSource.Derived;
         if (fromRegisters && person.FactsControlDate is { } asked && (asked.Year != period.Year || asked.Month != period.Month))
         {
@@ -739,7 +754,7 @@ public sealed class PeriodDeclarer(IStore store, TaxRates? rates = null, TimePro
             // (an ended row that names no end, a state the app does not know — the fifth audit, item 16): no day counts, no
             // minimum is owed — the engine takes a whole share with the minimum switched off, never a share of nothing
             var owed = facts.SocialTaxMinimumApplies;
-            facts = person.FactsFor(period.Year, period.Month, 1m) with { SocialTaxMinimumApplies = false };
+            facts = person.FactsFor(period.Year, period.Month, 1m, rules) with { SocialTaxMinimumApplies = false };
             if (owed)
             {
                 // why no day counts, told from the rows the share was measured by (the rows carrying the minimum, else the

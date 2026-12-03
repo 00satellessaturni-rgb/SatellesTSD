@@ -104,16 +104,24 @@ public sealed class CalculatorDialog : FieldDialog
     private readonly TextBox _share = new() { Text = "1" };
     private readonly TextBox _output = new() { ReadOnly = true, Multiline = true, Height = 220, ScrollBars = ScrollBars.Vertical, Font = new Font(FontFamily.GenericMonospace, 9f) };
     private readonly ToolTip _tips = new();
+    private readonly CustomRules _customRules;
+    private readonly Label _ruleNote = new() { AutoSize = true, MaximumSize = new Size(320, 0), ForeColor = SystemColors.GrayText };
+    private bool _ownTick = true; // the application's tick as the accountant left it, given back on a type the rule leaves alone
+    private bool _ruling; // the rule is setting the tick: not the accountant's own
 
-    public CalculatorDialog(TaxRates? rates = null) : base(UiText.CalculatorTitle)
+    /// <param name="customRules">The custom rules of the company shown: the type chosen follows its own (on: the exemption
+    /// applied, the tick set and shut; off: none, the tick cleared and shut; default: the tick as the accountant sets it).</param>
+    public CalculatorDialog(TaxRates? rates = null, CustomRules? customRules = null) : base(UiText.CalculatorTitle)
     {
         _rates = rates ?? TaxRates.Year2026;
+        _customRules = customRules ?? CustomRules.None;
         _type = Combo(PaymentTypes.All.Select(t => new Choice(t.Code, $"{t.Code} {t.NameEt}")), "10");
         Field(UiText.Amount, _amount);
         Field("", _direction);
         Field(UiText.Residency, _residency);
         Field(UiText.PaymentType, _type);
         Field("", _exemptionApplied);
+        Field("", _ruleNote);
         Field("", _pensionAge);
         Field("", _pensionAgeReached);
         Field(UiText.ExemptionMonthly, _exemptionMonthly);
@@ -150,9 +158,42 @@ public sealed class CalculatorDialog : FieldDialog
 
             _type.SelectedIndex = Math.Max(0, Choice.IndexOf(_type.Items.Cast<Choice>(), residency == Residency.NonResident ? "120" : "10"));
         };
+        _exemptionApplied.CheckedChanged += (_, _) => { if (!_ruling) { _ownTick = _exemptionApplied.Checked; } };
+        _type.SelectedIndexChanged += (_, _) => FollowRule();
+        FollowRule();
+    }
+
+    /// <summary>The setting of the company's custom rule for the type chosen (default with none).</summary>
+    private ExemptionRule RuleOfType() =>
+        _type.SelectedItem is Choice c && PaymentTypes.TryGet(c.Value, out var type) ? _customRules.ExemptionFor(type!) : ExemptionRule.Default;
+
+    /// <summary>The application's tick and the own figure as the type's custom rule leaves them: set and shut for „on“ (the
+    /// legal allowance applies, an own figure with it), cleared and shut for „off“ with the figure shut too (nothing of the
+    /// exemption applies), the accountant's own tick back for a type the rule leaves alone.</summary>
+    private void FollowRule()
+    {
+        var rule = RuleOfType();
+        _ruling = true;
+        try
+        {
+            _exemptionApplied.Checked = rule switch { ExemptionRule.On => true, ExemptionRule.Off => false, _ => _ownTick };
+        }
+        finally
+        {
+            _ruling = false;
+        }
+
+        _exemptionApplied.Enabled = rule == ExemptionRule.Default;
+        _exemptionMonthly.Enabled = rule != ExemptionRule.Off;
+        _ruleNote.Text = UiText.CalculatorRuleText(rule);
+        _ruleNote.Visible = rule != ExemptionRule.Default;
+        _tips.SetToolTip(_exemptionApplied, rule == ExemptionRule.Default ? null : UiText.CalculatorRuleText(rule));
     }
 
     // the window tests drive the dialog through these
+    internal ComboBox TypeBox => _type;
+    internal ComboBox ResidencyBox => _residency;
+    internal string RuleNoteText => _ruleNote.Text;
     internal TextBox AmountBox => _amount;
     internal ComboBox DirectionBox => _direction;
     internal TextBox ExemptionBox => _exemptionMonthly;
@@ -183,7 +224,8 @@ public sealed class CalculatorDialog : FieldDialog
         }
 
         decimal? exemption = null;
-        if (!string.IsNullOrWhiteSpace(_exemptionMonthly.Text))
+        // the type's custom rule „off“: nothing of the exemption applies, so an own figure left in its shut box is not read
+        if (RuleOfType() != ExemptionRule.Off && !string.IsNullOrWhiteSpace(_exemptionMonthly.Text))
         {
             if (!TryNumber(_exemptionMonthly.Text, out var e))
             {
@@ -235,6 +277,8 @@ public sealed class CalculatorDialog : FieldDialog
             PensionAgeReached: _pensionAgeReached.Checked,
             ReducedWorkAbility: _workAbility.Checked,
             StatePaysSocialTax: _workAbility.Checked && _statePays.Checked);
+        // the company's rule reaches the engine through the application's tick, which FollowRule sets and shuts for the type:
+        // one payment of one type, so „on“ is the tick with the legal allowance (or the own figure), „off“ no tick and no figure
         try
         {
             var allocator = new MonthAllocator(new TaxEngine(_rates));

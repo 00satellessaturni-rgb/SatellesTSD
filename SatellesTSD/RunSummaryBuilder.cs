@@ -31,7 +31,8 @@ internal static class RunSummaryBuilder
         }
 
         return new RunSummary(view.Company.Id, view.Company.Name, view.Company.RegistryCode, view.Period.Id, view.Period.Year, view.Period.Month, madeAt,
-            searched, checkedRegisters, !checkedRegisters || completed, sections);
+            searched, checkedRegisters, !checkedRegisters || completed, sections,
+            view.CustomRules.InForce is { Count: > 0 } rules ? rules : null); // the rules the review checked by, kept as they were then
     }
 
     private static SummarySection Section(string kind, string title, List<(string Code, SummaryOccurrence Occurrence)> found) =>

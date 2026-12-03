@@ -17,6 +17,19 @@ public interface IStore : IImportStore, IMatchStore, ILookupStore, IReviewStore
 
     void UpdateCompany(Company company);
 
+    /// <summary>The company's custom rules (Seaded → „Kohandatud reeglid…“), <see cref="Tax.CustomRules.None"/> when none
+    /// were saved (or the store is older than them). A build and the review read them as they stand: a month reaches new
+    /// rules at its next build, a month past Draft is never rebuilt by them.</summary>
+    Tax.CustomRules CustomRules(Guid companyId);
+
+    /// <summary>Keeps the company's custom rules in place of the ones before; an empty set takes them away (no custom rule).
+    /// The company must be in the store.</summary>
+    void SaveCustomRules(Guid companyId, Tax.CustomRules rules);
+
+    /// <summary>Keeps the same custom rules for every company of the store, in one transaction (the dialog's „Rakenda kõigile
+    /// ettevõtetele“).</summary>
+    void SaveCustomRulesToAll(Tax.CustomRules rules);
+
     /// <summary>Adds a person; the returned record carries the assigned id.</summary>
     Person AddPerson(Person person);
 

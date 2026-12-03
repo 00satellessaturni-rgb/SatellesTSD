@@ -116,7 +116,9 @@ public readonly record struct EffectiveFlags(
         }
 
         var exemption = ExemptionKind.None;
-        if (incomeTaxRate is > 0m && type.BasicExemptionAllowed && payee.BasicExemptionApplied) // a payment taxed at 0 % (a treaty rate) has nothing to exempt: the month's pool is left to the taxed ones
+        // a payment taxed at 0 % (a treaty rate) has nothing to exempt: the month's pool is left to the taxed ones. Column V
+        // and the card's application, with the payer's custom rule over the application (on for everyone, or off)
+        if (incomeTaxRate is > 0m && payee.ExemptionAppliesTo(type))
         {
             exemption = payee.PensionAgeThisYear ? ExemptionKind.Mvt650 : ExemptionKind.Mvt610;
         }

@@ -39,6 +39,10 @@ namespace SatellesTSD.Core.Tax;
 /// types of matrix column O. Only with <paramref name="ReducedWorkAbility"/> — the engine refuses it without
 /// (<see cref="PaymentChecks.WorkAbilityApplicationWithoutStatus"/>). MTA accepts the part only when Töötukassa itself declared
 /// the person in the same or the previous month (KR_SM_03), which the app cannot see.</param>
+/// <param name="CustomRules">The payer's own rules in force (the company's custom rules, <see cref="Tax.CustomRules"/>): the
+/// basic exemption on or off by payment type, over the card's application (<see cref="ExemptionAppliesTo"/>). The payer's
+/// word, as the application is the person's word to this payer, so it travels with the month's facts to every place that
+/// computes or checks; null = no custom rule. Kept in a line's facts snapshot, so the line says what applied.</param>
 public sealed record PayeeTaxFacts(
     Residency Residency,
     string? ResidenceCountry = null,
@@ -56,8 +60,22 @@ public sealed record PayeeTaxFacts(
     decimal? TreatyIncomeTaxRate = null,
     bool PensionAgeReached = false,
     bool ReducedWorkAbility = false,
-    bool StatePaysSocialTax = false)
+    bool StatePaysSocialTax = false,
+    CustomRules? CustomRules = null)
 {
+    /// <summary>Whether the basic exemption is applied on a payment of the type for this payee: the type allows it (matrix
+    /// column V) and the payer's custom rule says on, or says nothing and the person has applied
+    /// (<see cref="BasicExemptionApplied"/>); a rule saying off wins over the application.</summary>
+    public bool ExemptionAppliesTo(PaymentType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return (CustomRules ?? Tax.CustomRules.None).ExemptionApplies(type, BasicExemptionApplied);
+    }
+
+    /// <summary>Whether a custom rule applies the exemption on the type without regard to the person's application: the
+    /// month then offers at least the legal allowance (the own figure is the application's, <see cref="MonthAllocator"/>).</summary>
+    public bool ExemptionForcedOn(PaymentType type) => CustomRules is { } rules && rules.ExemptionFor(type) == ExemptionRule.On;
+
     /// <summary>A resident employee with the usual facts: II pillar checked and active, exemption applied in full, minimum applies.</summary>
     public static PayeeTaxFacts ResidentEmployee(decimal pensionRate = 0.02m, bool exemptionApplied = true) =>
         new(Residency.Resident, FundedPensionMember: true, PensionRate: pensionRate, BasicExemptionApplied: exemptionApplied);

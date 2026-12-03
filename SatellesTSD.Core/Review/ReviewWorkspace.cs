@@ -85,10 +85,15 @@ public sealed class ReviewWorkspace(IStore store, TaxRates? rates = null, TimePr
         return !tor.SetEquals(runTor) || !statements.SetEquals(runStatements);
     }
 
+    /// <summary>The company's custom rules as the load in progress read them: the payments' checks ask them (a non-resident's
+    /// exemption applied by a rule is refused outside the EEA as one applied by the card), and the view carries them.</summary>
+    private CustomRules _rulesOfLoad = CustomRules.None;
+
     public ReviewView Load(Guid periodId)
     {
         var period = FindPeriod(periodId);
         var company = _store.Companies().First(c => c.Id == period.CompanyId);
+        _rulesOfLoad = _store.CustomRules(company.Id);
         var files = _store.PeriodImports(periodId);
         var storedRun = _store.MatchRun(periodId);
         var run = storedRun is null ? null : _store.LoadMatchResult(periodId);
@@ -439,6 +444,7 @@ public sealed class ReviewWorkspace(IStore store, TaxRates? rates = null, TimePr
             StorePersons = storePersons,
             Problems = run?.Problems ?? [],
             RowsLeftOut = leftOut,
+            CustomRules = _rulesOfLoad,
         };
 
         void Place(ReviewPayment payment)
@@ -945,7 +951,7 @@ public sealed class ReviewWorkspace(IStore store, TaxRates? rates = null, TimePr
         var declare = overlay?.Declare ?? defaultDeclare;
         var outsideTor = OutsideTorOf(category, typeCode, register, monthHasRegister);
         var blockers = ReviewChecks.Of(person, typeCode, amount, amountOk, hit.InPeriod, period.Year, RatesFor(period.Year), hit.Row.Currency, duplicate, hit.Row.Direction, asking ? pick.InForce : null, outsideTor,
-            foreignA1For: !pick.Ask && ReviewDefaults.NeedsForeignA1(found, pick.TorTypeId, a1) ? pick.TorTypeId : null);
+            foreignA1For: !pick.Ask && ReviewDefaults.NeedsForeignA1(found, pick.TorTypeId, a1) ? pick.TorTypeId : null, customRules: _rulesOfLoad);
         return new ReviewPayment
         {
             PeriodId = period.Id,
@@ -1018,7 +1024,7 @@ public sealed class ReviewWorkspace(IStore store, TaxRates? rates = null, TimePr
         var declare = line.Declare ?? defaultDeclare;
         var outsideTor = OutsideTorOf(line.Category, typeCode, register, monthHasRegister);
         var blockers = ReviewChecks.Of(person, typeCode, amount, true, inPeriod, period.Year, RatesFor(period.Year), twoContracts: asking ? pick.InForce : null, outsideTor: outsideTor,
-            foreignA1For: !pick.Ask && ReviewDefaults.NeedsForeignA1(found, pick.TorTypeId, a1) ? pick.TorTypeId : null);
+            foreignA1For: !pick.Ask && ReviewDefaults.NeedsForeignA1(found, pick.TorTypeId, a1) ? pick.TorTypeId : null, customRules: _rulesOfLoad);
         return new ReviewPayment
         {
             PeriodId = period.Id,

@@ -24,6 +24,15 @@ public static class ReportText
     public const string FirstName = "Eesnimi";
     public const string SalaryTotal = "PALK NETO KOKKU";
     public const string TaxFree = "Maksuvaba";
+
+    /// <summary>The „Maksuvaba“ cell where the company's custom rule took the allowance away although the card has the
+    /// application (an empty cell would read as „no application“).</summary>
+    public const string TaxFreeNone = "ei";
+
+    /// <summary>The note on a „Maksuvaba“ cell the company's custom rule decided rather than the card alone.</summary>
+    public static string TaxFreeByCustomRule(bool given) => given
+        ? "Kohandatud reegel: maksuvaba tulu arvestatakse selle kuu makse liigil ka ilma kaardi avalduseta."
+        : "Kohandatud reegel: ühelgi selle kuu makse liigil maksuvaba tulu ei arvestata, kuigi kaardil on avaldus.";
     public const string Residency = "Residentsus";
     public const string Pension = "Pension";
     public const string ControlDate = "Kontroll-kp";

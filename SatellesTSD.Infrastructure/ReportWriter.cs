@@ -142,6 +142,11 @@ public static class ReportWriter
 
                         break;
                 }
+
+                if (value.Note is { Length: > 0 } note)
+                {
+                    cell.CreateComment().AddText(note);
+                }
             }
 
             if (row.Header && row.Cells.Count > 0)

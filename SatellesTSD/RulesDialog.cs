@@ -29,10 +29,18 @@ public sealed class RulesDialog : Form
     private readonly DataGridView _ratesGrid = Grid();
     private readonly TextBox _notes = new() { ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill };
     private readonly ToolTip _tips = new();
+    private readonly CustomRules _customRules;
+    private Font? _bold;
+    private readonly Label _customLine = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 2, 6, 4) };
 
-    public RulesDialog(TaxRates? rates, int year)
+    /// <param name="customRules">The custom rules of the company shown (Seaded › „Kohandatud reeglid…“), applied to the case
+    /// drawn as the build applies them; none = the law's rule alone.</param>
+    public RulesDialog(TaxRates? rates, int year, CustomRules? customRules = null)
     {
         _rates = rates ?? TaxRates.Year2026;
+        _customRules = customRules ?? CustomRules.None;
+        // named above the grid, or none: a cell the company's rule sets is marked in the grid itself
+        _customLine.Text = UiText.CustomRulesInForceText(_customRules.InForce);
         Text = UiText.RulesTitle(rates is null ? 2026 : year);
         Size = new Size(1280, 760);
         StartPosition = FormStartPosition.CenterParent;
@@ -61,6 +69,12 @@ public sealed class RulesDialog : Form
         }
 
         _grid.Columns["name"]!.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        if (_customRules.InForce.Count > 0)
+        {
+            // a cell a rule sets reads „MVT_610 (sees, kohandatud)“ in bold: the fixed width fits the code alone and would
+            // cut off the words that say it is the company's own rule
+            _grid.Columns["mvt"]!.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+        }
         foreach (var (name, header, width) in new[] { ("name", UiText.RulesRateName, 300), ("value", UiText.RulesRateValue, 520), ("field", UiText.RulesRateField, 150) })
         {
             _ratesGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = name, HeaderText = header, Width = width, SortMode = DataGridViewColumnSortMode.NotSortable });
@@ -85,6 +99,7 @@ public sealed class RulesDialog : Form
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
         buttons.Controls.Add(close);
         Controls.Add(split);
+        Controls.Add(_customLine);
         Controls.Add(searchRow);
         Controls.Add(toggles);
         Controls.Add(buttons);
@@ -94,7 +109,7 @@ public sealed class RulesDialog : Form
         // the application only with the status, as on the card (its untick takes the application off before the fill)
         _ = new WorkAbilityLink(_workAbility, _statePays, () => true);
         _tips.SetToolTip(_statePays, UiText.StatePaysSocialTaxNote);
-        Disposed += (_, _) => _tips.Dispose();
+        Disposed += (_, _) => { _tips.Dispose(); _bold?.Dispose(); };
         foreach (var box in new[] { _member, _onPension, _pensionAge, _exemption, _minimum, _workAbility, _statePays, _onlyCase })
         {
             box.CheckedChanged += (_, _) => Fill();
@@ -111,6 +126,7 @@ public sealed class RulesDialog : Form
     internal DataGridView RatesGrid => _ratesGrid;
     internal string NotesText => _notes.Text;
     internal string ShownText => _shown.Text;
+    internal string CustomRulesText => _customLine.Text;
     internal ComboBox ResidencyBox => _residency;
     internal CheckBox PensionMemberBox => _member;
     internal CheckBox OnPensionBox => _onPension;
@@ -140,7 +156,7 @@ public sealed class RulesDialog : Form
     private void Fill()
     {
         var rule = Case();
-        var rows = RulesMatrix.Rows(rule);
+        var rows = RulesMatrix.Rows(rule, _customRules);
         _grid.Rows.Clear();
         var shown = 0;
         foreach (var row in rows.Where(r => r.Matches(_search.Text) && (!_onlyCase.Checked || r.PayeeMatches)))
@@ -172,6 +188,21 @@ public sealed class RulesDialog : Form
             if (row.TreatyRefused)
             {
                 gridRow.Cells["tm"].ToolTipText = UiText.RulesTreatyRefusedTip;
+            }
+
+            // the company's own rule on the exemption: the result as computed, marked as the company's, so the cell never
+            // reads as MTA's word
+            var mvt = gridRow.Cells["mvt"];
+            if (row.Customised)
+            {
+                mvt.Value = UiText.RulesCustomCell((string)mvt.Value!, row.Exemption);
+                mvt.ToolTipText = UiText.RulesCustomTip(row.Exemption);
+                mvt.Style.BackColor = Color.LightYellow;
+                mvt.Style.Font = _bold ??= new Font(_grid.Font, FontStyle.Bold); // one font for every redraw
+            }
+            else if (row.ExemptionRuleIgnored)
+            {
+                mvt.ToolTipText = UiText.RulesCustomIgnoredTip;
             }
 
             if (!row.PayeeMatches)

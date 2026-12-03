@@ -91,7 +91,15 @@ public sealed class ReportBuilder(IStore store, ReviewWorkspace workspace, Perio
             cells.Add(ReportCell.Amount(person.SalaryTotal));
             var store = person.Person;
             var entry = person.Register is { Entries.Count: > 0 } register ? register.Entry : null;
-            cells.Add(store is { BasicExemptionApplied: true } ? ReportCell.Amount(store.ExemptionMonthInForce(view.Period.Year, context.Rates)) : ReportCell.Empty);
+            // the grid's figure: the card's word, or the company's custom rule where it touches the month's types — then noted
+            var exemption = person.ExemptionShownFor(view.Period.Year, context.Rates, view.CustomRules);
+            cells.Add(exemption switch
+            {
+                { ByCustomRule: true, Amount: { } given } => ReportCell.Amount(given) with { Note = ReportText.TaxFreeByCustomRule(given: true) },
+                { ByCustomRule: true } => ReportCell.Of(ReportText.TaxFreeNone) with { Note = ReportText.TaxFreeByCustomRule(given: false) },
+                { Amount: { } amount } => ReportCell.Amount(amount),
+                _ => ReportCell.Empty,
+            });
             cells.Add(store is null ? ReportCell.Empty : ReportCell.Of(ReportText.ResidencyText(store)));
             cells.Add(store is null ? ReportCell.Empty : ReportCell.Of(ReportText.PensionText(store)));
             cells.Add(ReportCell.Day(CheckedOn(store)));

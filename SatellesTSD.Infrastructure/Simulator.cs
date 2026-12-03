@@ -35,7 +35,9 @@ public static class Simulator
     /// leaves the check out.</param>
     /// <param name="savedCatalog">The store in use's saved catalog document (the owner's phrases, decision 202), so the
     /// search finds the rows as the app's own does; null = the built-in catalog.</param>
-    public static SimResult Run(SimScenario scenario, string? schemaRoot = null, TimeProvider? clock = null, string? savedCatalog = null)
+    /// <param name="customRules">The custom rules of the company shown (Seaded → „Kohandatud reeglid…“): the example
+    /// company gets them, so the example is computed as that company's month would be; null = none.</param>
+    public static SimResult Run(SimScenario scenario, string? schemaRoot = null, TimeProvider? clock = null, string? savedCatalog = null, CustomRules? customRules = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         IReadOnlyList<MatchProblem> runProblems = [];
@@ -49,6 +51,12 @@ public static class Simulator
         var rates = TaxRates.For(scenario.Year);
         var company = store.AddCompany(RegistryCode, CompanyName);
         var period = store.GetOrCreatePeriod(company.Id, scenario.Year, scenario.Month);
+        var applied = customRules ?? CustomRules.None; // what the example was computed with, for its review to say
+        if (!applied.IsEmpty)
+        {
+            store.SaveCustomRules(company.Id, applied);
+        }
+
         var pipeline = new PeriodPipeline(store, new Importer(LayoutCatalog.Default, new ExcelTableReader()), clock: clock);
 
         var bytes = Workbook(scenario);
@@ -56,7 +64,7 @@ public static class Simulator
         var notes = imported.Notes; // the import's own word, worded by the window as the import log words it
         if (!imported.Succeeded)
         {
-            return new SimResult { ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, ImportStopped = true, Refusal = imported.Error, RefusalError = imported.Refusal };
+            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, ImportStopped = true, Refusal = imported.Error, RefusalError = imported.Refusal };
         }
 
         try
@@ -66,7 +74,7 @@ public static class Simulator
         }
         catch (Exception e) when (e is MatchException or InvalidOperationException)
         {
-            return new SimResult { ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
+            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
         }
 
         var workspace = new ReviewWorkspace(store, rates, clock) { TwoContracts = scenario.TwoContracts };
@@ -78,7 +86,7 @@ public static class Simulator
         catch (Exception e) when (e is ReviewException or ArgumentException or InvalidOperationException)
         {
             // the card or a row's word refused as the review refuses it: said, nothing built
-            return new SimResult { ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
+            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e };
         }
 
         var declarer = new PeriodDeclarer(store, rates, clock) { TwoContracts = scenario.TwoContracts };
@@ -89,7 +97,7 @@ public static class Simulator
         }
         catch (Exception e) when (e is DeclareException or ReviewException or InvalidOperationException)
         {
-            return new SimResult { ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e, Review = ReviewOf(workspace, period.Id, person.Id) };
+            return new SimResult { CustomRules = applied, ImportNotes = notes, RunProblems = runProblems, OwnPhrases = ownPhrases, Refusal = e.Message, RefusalError = e, Review = ReviewOf(workspace, period.Id, person.Id) };
         }
 
         var lines = declarer.Lines(period.Id).Where(l => l.Payment.PersonId == person.Id).Select(l => l.Payment).ToList();
@@ -123,6 +131,7 @@ public static class Simulator
 
         return new SimResult
         {
+            CustomRules = applied,
             ImportNotes = notes,
             RunProblems = runProblems,
             OwnPhrases = ownPhrases,

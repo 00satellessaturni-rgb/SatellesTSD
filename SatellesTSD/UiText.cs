@@ -494,8 +494,13 @@ internal static class UiText
         {
             $"{summary.CompanyName} ({summary.RegistryCode}), kuu {SummaryMonth(summary.Year, summary.Month)}",
             $"Tehtud {made}: {runs}",
-            summary.Total == 0 ? SummaryNone : $"Probleeme kokku: {summary.Total}",
         };
+        if (summary.RulesInForce.Count > 0)
+        {
+            lines.Add(CustomRulesInForceText(summary.RulesInForce)); // what applied at the run, kept with the summary
+        }
+
+        lines.Add(summary.Total == 0 ? SummaryNone : $"Probleeme kokku: {summary.Total}");
         if (summary.CheckedRegisters && !summary.CheckCompleted)
         {
             lines.Add(SummaryCheckNotCompleted);
@@ -1163,6 +1168,15 @@ internal static class UiText
                 $"Avalduse maksuvaba summa ({Money(given)}) peab olema vahemikus 0 kuni {Money(most)} kuus (seaduse järgi).",
             // the sub-cent shown whole: rounded to cents it would look right
             PaymentChecks.ExemptionSubCent when a is [var applied] && Figure(applied) is { } given => $"Avalduse maksuvaba summa ({given.ToString("#,##0.00########", et)}) peab olema täissentides.",
+            // applied by the company's custom rule on the type: unticking the card alone changes nothing. The one person's fix
+            // first (the country); a rule change reaches everyone paid on the type, so it is said
+            PaymentChecks.ExemptionNotEea when a is [var country, PaymentChecks.ExemptionByCustomRule] => $"Ettevõtte kohandatud reegel arvestab sellel liigil maksuvaba tulu, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
+                + $"Mitteresident saab maksuvaba tulu ainult EMP riigi residendina residentsustõendiga (MTA lükkab selle tagasi, KR_MVT_06). Kui riik on vale, paranda see kaardil. "
+                + $"Muidu pane liigi reegel tagasi „Vaikimisi“ või „Väljas“ (Seaded › {CustomRulesMenu}); {CustomRuleForEveryone}",
+            // the card's application as well: the rule's „Vaikimisi“ would still apply it by the tick
+            PaymentChecks.ExemptionNotEea when a is [var country, PaymentChecks.ExemptionByCustomRuleAndCard] => $"Ettevõtte kohandatud reegel ja kaardi „{ExemptionApplied}“ arvestavad sellel liigil maksuvaba tulu, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
+                + $"Mitteresident saab maksuvaba tulu ainult EMP riigi residendina residentsustõendiga (MTA lükkab selle tagasi, KR_MVT_06). Kui riik on vale, paranda see kaardil. "
+                + $"Muidu eemalda kaardil avalduse märge ja pane liigi reegel tagasi „Vaikimisi“, või pane reegel „Väljas“ (Seaded › {CustomRulesMenu}); {CustomRuleForEveryone}",
             PaymentChecks.ExemptionNotEea when a is [var country] => $"„{ExemptionApplied}“ on märgitud, kuid kaardi maksuresidentsuse riik ({country}) on väljaspool EMP-d. "
                 + "Mitteresident saab maksuvaba tulu ainult EMP riigi residendina residentsustõendiga (MTA lükkab selle tagasi, KR_MVT_06). Eemalda avalduse märge või paranda riik.",
             PaymentChecks.TreatyRateInvalid when a is [var treaty, var own] && Figure(treaty) is { } t && Figure(own) is { } o =>
@@ -1551,6 +1565,11 @@ internal static class UiText
                 "notInForce" => $"ükski miinimumi kandev registri kanne ei kehti kuul ühelgi päeval (kande olek „{n.Subject}“, mida programm ei tunne); {NoMinimum}.",
                 _ => null,
             },
+            Core.Declare.PeriodDeclarer.CustomRuleIgnored when n.Items.Count > 0 =>
+                $"ettevõtte kohandatud reeglites on maksuvaba tulu „sees“ {(n.Items.Count == 1 ? "liigil" : "liikidel")} {string.Join(", ", n.Items)}, kuid MTA maatriks ei luba {(n.Items.Count == 1 ? "sellel liigil" : "neil liikidel")} maksuvaba tulu "
+                + $"(või programm sellist liiki ei tunne); reeglit ei rakendata, liiki arvestatakse ilma selleta. "
+                // the dialog shows such a type shut at „Vaikimisi“ (or not at all): a save is what takes the setting away
+                + $"Selle eemaldamiseks ava Seaded › {CustomRulesMenu} ja vajuta „{Save}“.",
             Core.Declare.PeriodDeclarer.MinimumWithPension =>
                 $"kaardil on märgitud „{OnPension}“ ja „{SocialTaxMinimum}“; riikliku pensioni saaja eest miinimumi ei maksta (SMS § 2 lg 4 p 6) – kui pensioni makstakse, eemalda kaardilt märge „{SocialTaxMinimum}“.",
             Core.Declare.PeriodDeclarer.WorkAbilityNotDeducted when n.Items.Count > 0 && n.Variant == "a1" =>
@@ -1814,6 +1833,109 @@ internal static class UiText
     public const string RulesNotesTitle = "Muud tingimused";
     public static string RulesShown(int shown, int all) => $"Näidatud {shown} liiki {all}-st.";
 
+    // the company's custom rules (Seaded › Kohandatud reeglid…): for now the basic exemption per payment type
+    public const string CustomRulesMenu = "Kohandatud reeglid…";
+    public const string CustomRulesTitle = "Kohandatud reeglid";
+    public static string CustomRulesCompany(string name, string code) => $"Ettevõte: {name} ({code})";
+    public const string CustomRulesIntro = $"Maksuvaba tulu väljamakse liigi kaupa. „Vaikimisi“: nagu ilma reeglita – MTA maatriksi ja isiku kaardi märke „{ExemptionApplied}“ järgi. "
+        + "„Sees“: maksuvaba tulu arvestatakse liigil igale isikule, ka avalduseta. „Väljas“: maksuvaba tulu liigil ei arvestata, kaardi märkest hoolimata. "
+        + "„Sees“ ja „Väljas“ on valitavad ainult liigil, millel MTA maatriks maksuvaba tulu lubab.";
+    public const string CustomRulesNextBuild = $"Muudatus jõuab kuu ridadesse selle kuu järgmisel „{BuildLines}“ käivitamisel.";
+    public const string CustomRulesMatrix = "MTA maatriks: maksuvaba";
+    public const string CustomRulesExemption = "Maksuvaba tulu";
+    public const string CustomRulesApplyAll = "Rakenda kõigile ettevõtetele";
+    public const string CustomRulesReset = "Taasta vaikimisi";
+    public const string CustomRulesCancel = "Loobu";
+    public const string CustomRulesNotAllowedTip = "MTA maatriks ei luba sellel liigil maksuvaba tulu: reegel ei saa seda muuta.";
+    public const string CustomRulesNone = "Kohandatud reegleid ei ole.";
+
+    /// <summary>MTA's column V in the dialog's words: the matrix allows the basic exemption on the type, or not.</summary>
+    public const string MatrixYes = "JAH";
+    public const string MatrixNo = "EI";
+
+    /// <summary>Said where a remedy is to change a type's rule: the rule is the company's, not the one person's.</summary>
+    public const string CustomRuleForEveryone = "reegli muutus kehtib kõigile, kellele selle liigi järgi makstakse.";
+
+    /// <summary>The persons grid's „Maksuvaba“ cell where the company's custom rule, not the card alone, decides it: the
+    /// allowance given without the card's application, or taken away although the card has it.</summary>
+    public static string ExemptionByCustomRuleTip(bool given) => given
+        ? $"Kohandatud reegel: maksuvaba tulu arvestatakse selle kuu makse liigil ka ilma kaardi märketa „{ExemptionApplied}“ (Seaded › {CustomRulesMenu})."
+        : $"Kohandatud reegel: ühelgi selle kuu makse liigil maksuvaba tulu ei arvestata, kuigi kaardil on märge „{ExemptionApplied}“ (Seaded › {CustomRulesMenu}).";
+
+    /// <summary>A setting of the exemption's rule in the dialog's words.</summary>
+    public static string ExemptionRuleText(ExemptionRule rule) => rule switch
+    {
+        ExemptionRule.On => "Sees",
+        ExemptionRule.Off => "Väljas",
+        _ => "Vaikimisi",
+    };
+
+    /// <summary>The custom rules in force in one line, as the build's log, the summary's header, the rules table and the
+    /// simulation say them: „Kohandatud reeglid: maksuvaba tulu väljas liikidel 50, 57; sees liigil 10“.</summary>
+    public static string CustomRulesInForceText(IReadOnlyList<CustomRuleInForce> rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        if (rules.Count == 0)
+        {
+            return CustomRulesNone;
+        }
+
+        return "Kohandatud reeglid: " + CustomRulesInForceBody(rules);
+    }
+
+    /// <summary>The rules in force without the leading „Kohandatud reeglid:“, for a line that names them already.</summary>
+    private static string CustomRulesInForceBody(IReadOnlyList<CustomRuleInForce> rules)
+    {
+        // the kind named once before its settings, as the owner wrote it
+        var parts = new List<string>();
+        var exemptionNamed = false;
+        foreach (var rule in rules)
+        {
+            var exemption = IsWordedExemption(rule);
+            parts.Add((exemption && !exemptionNamed ? "maksuvaba tulu " : "") + CustomRuleText(rule, kindNamed: false));
+            exemptionNamed |= exemption;
+        }
+
+        return string.Join("; ", parts);
+    }
+
+    private static bool IsWordedExemption(CustomRuleInForce rule) => rule.Kind == CustomRules.ExemptionKind && rule.Setting is ExemptionRule.On or ExemptionRule.Off;
+
+    /// <summary>One rule in force, its kind named unless <paramref name="kindNamed"/> is false; a kind this build does not
+    /// word is shown by its own names (a later version's summary).</summary>
+    public static string CustomRuleText(CustomRuleInForce rule, bool kindNamed = true)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        var codes = string.Join(", ", rule.TypeCodes);
+        return IsWordedExemption(rule)
+            ? $"{(kindNamed ? "maksuvaba tulu " : "")}{(rule.Setting == ExemptionRule.On ? "sees" : "väljas")} {(rule.TypeCodes.Count == 1 ? "liigil" : "liikidel")} {codes}"
+            : $"{rule.Kind} {rule.Setting} {codes}";
+    }
+
+    /// <summary>The log's word after the rules are saved: to which companies, what is now in force.</summary>
+    public static string CustomRulesSaved(string companies, IReadOnlyList<CustomRuleInForce> inForce) =>
+        $"{CustomRulesTitle} salvestatud {companies}: {(inForce.Count == 0 ? "kõik liigid vaikimisi" : CustomRulesInForceBody(inForce))}. {CustomRulesNextBuild}"; // the title named once
+
+    public static string CustomRulesForCompany(string name) => $"ettevõttele {name}";
+    public static string CustomRulesForAll(int count) => count == 1 ? "andmebaasi ainsale ettevõttele" : $"kõigile andmebaasi ettevõtetele ({count})";
+
+    /// <summary>The rules table's exemption cell where the company's custom rule sets it: the result, marked as the company's own.</summary>
+    public static string RulesCustomCell(string result, ExemptionRule rule) => $"{result} ({(rule == ExemptionRule.On ? "sees" : "väljas")}, kohandatud)";
+
+    public static string RulesCustomTip(ExemptionRule rule) => rule == ExemptionRule.On
+        ? "Ettevõtte kohandatud reegel: maksuvaba tulu arvestatakse sellel liigil igale isikule, ka avalduseta."
+        : "Ettevõtte kohandatud reegel: maksuvaba tulu sellel liigil ei arvestata, kaardi märkest hoolimata.";
+
+    public const string RulesCustomIgnoredTip = "Ettevõtte kohandatud reeglites on sellel liigil maksuvaba tulu „sees“, kuid MTA maatriks ei luba siin maksuvaba tulu: reeglit ei rakendata.";
+
+    /// <summary>The Calculator's word beside the application's tick where the company's rule decides it for the type.</summary>
+    public static string CalculatorRuleText(ExemptionRule rule) => rule switch
+    {
+        ExemptionRule.On => "Ettevõtte kohandatud reegel: sellel liigil arvestatakse maksuvaba tulu alati, ka avalduseta.",
+        ExemptionRule.Off => "Ettevõtte kohandatud reegel: sellel liigil maksuvaba tulu ei arvestata.",
+        _ => "",
+    };
+
     /// <summary>The rates and amounts in force of a year, worded: name, figure, the TSD field (decision 203).</summary>
     public static IReadOnlyList<(string Name, string Value, string Field)> RatesInForce(TaxRates rates)
     {
@@ -1965,6 +2087,11 @@ internal static class UiText
         }
 
         text.AppendLine(result.OwnPhrases ? SimOwnPhrases : SimBuiltInPhrases);
+        if (result.CustomRules.InForce is { Count: > 0 } rules)
+        {
+            text.AppendLine(CustomRulesInForceText(rules) + " (valitud ettevõtte omad)"); // the example computed as the company's month would be
+        }
+
         text.AppendLine("Sammud:");
         foreach (var note in result.ImportNotes)
         {

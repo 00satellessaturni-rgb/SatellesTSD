@@ -139,7 +139,7 @@ public class WorkAbilityMonthTests
             }
 
             using var v16 = SqliteStore.Open(path);
-            Assert.Equal(16L, v16.ScalarRaw<long>("SELECT MAX(version) FROM schema_version"));
+            Assert.Equal((long)SqliteStore.SchemaVersion, v16.ScalarRaw<long>("SELECT MAX(version) FROM schema_version"));
             Assert.Equal(("Näidis AS", true), (Assert.Single(v16.Companies()).Name, Assert.Single(v16.Companies()).WagesPaidFollowingMonth));
             var person = Assert.Single(v16.Persons(companyId));
             Assert.Equal((true, true, null), (person.ReducedWorkAbility, person.StatePaysSocialTax, person.WorkAbilityApplicationDate));

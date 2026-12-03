@@ -57,6 +57,11 @@ public class ReviewTextsWindowTests
         made.AddRange(PaymentChecks.Check(PaymentTypes.All.First(t => !t.ZeroAllowed && t.Payee == Residency.Resident), resident, 0m, rates));
         made.AddRange(PaymentChecks.Check(salary!, nonResident, 100m, rates));
         made.AddRange(PaymentChecks.Check(nonResidentType, nonResident, 100m, rates));
+        // the exemption applied by the company's custom rule, not by the card: its own words (unticking the card is no way out)
+        var byRule = PaymentTypes.All.First(t => t.Payee == Residency.NonResident && t.BasicExemptionAllowed);
+        made.AddRange(PaymentChecks.Check(byRule, nonResident with { BasicExemptionApplied = false, CustomRules = CustomRules.None.WithExemption(byRule.Code, ExemptionRule.On) }, 100m, rates));
+        // and by the rule with the card ticked too: „Vaikimisi“ alone would leave it on by the tick
+        made.AddRange(PaymentChecks.Check(byRule, nonResident with { CustomRules = CustomRules.None.WithExemption(byRule.Code, ExemptionRule.On) }, 100m, rates));
         made.AddRange(PaymentChecks.Check(salary!, resident with { A1 = A1Case.EstonianA1WorkAbroad }, 100m, rates));
         made.AddRange(PaymentChecks.Check(salary!, resident with { A1 = A1Case.EstonianA1WorkAbroad, A1Country = "FI", WorkCountry = "EE" }, 100m, rates));
         made.AddRange(PaymentChecks.Check(salary!, resident with { A1 = A1Case.ForeignA1WorkInEstonia, A1Country = "EE", WorkCountry = "EE" }, 100m, rates));
@@ -98,6 +103,16 @@ public class ReviewTextsWindowTests
         Assert.Equal($"Avalduse maksuvaba summa ({UiText.Money(9999.5m)}) peab olema vahemikus 0 kuni {UiText.Money(rates.BasicExemptionMonth)} kuus (seaduse järgi).", Said(PaymentChecks.ExemptionAboveLegal));
         Assert.Equal("Avalduse maksuvaba summa (100,005) peab olema täissentides.", Said(PaymentChecks.ExemptionSubCent));
         Assert.Contains("kaardi maksuresidentsuse riik (US) on väljaspool EMP-d", Said(PaymentChecks.ExemptionNotEea), StringComparison.Ordinal);
+        var ruled = Said(PaymentChecks.ExemptionNotEea, r => r.Args is [_, PaymentChecks.ExemptionByCustomRule]);
+        Assert.StartsWith("Ettevõtte kohandatud reegel arvestab sellel liigil maksuvaba tulu, kuid kaardi maksuresidentsuse riik (US)", ruled, StringComparison.Ordinal);
+        Assert.Contains("Seaded › Kohandatud reeglid…", ruled, StringComparison.Ordinal);
+        Assert.DoesNotContain("avalduse märge", ruled, StringComparison.Ordinal); // no application on the card to untick
+        Assert.Contains("Kui riik on vale, paranda see kaardil. Muidu pane liigi reegel tagasi „Vaikimisi“ või „Väljas“", ruled, StringComparison.Ordinal); // the one person's fix first
+        Assert.EndsWith("reegli muutus kehtib kõigile, kellele selle liigi järgi makstakse.", ruled, StringComparison.Ordinal);
+        var both = Said(PaymentChecks.ExemptionNotEea, r => r.Args is [_, PaymentChecks.ExemptionByCustomRuleAndCard]);
+        Assert.StartsWith("Ettevõtte kohandatud reegel ja kaardi „Maksuvaba tulu avaldus“ arvestavad sellel liigil maksuvaba tulu", both, StringComparison.Ordinal);
+        Assert.Contains("Kui riik on vale, paranda see kaardil. Muidu eemalda kaardil avalduse märge ja pane liigi reegel tagasi „Vaikimisi“, või pane reegel „Väljas“", both, StringComparison.Ordinal);
+        Assert.EndsWith("reegli muutus kehtib kõigile, kellele selle liigi järgi makstakse.", both, StringComparison.Ordinal);
         Assert.StartsWith("Kaardi „Maksulepingu TM määr“ (12,5 %) peab olema täisprotsent vahemikus 0 kuni liigi oma määr ", Said(PaymentChecks.TreatyRateInvalid), StringComparison.Ordinal);
         Assert.Equal("SM miinimumkohustuse kuu osa (1,25) peab olema üle 0 ja kuni 1.", Said(PaymentChecks.MinimumShareInvalid));
         Assert.StartsWith("Liigiga 10 peetakse kinni II samba makse", Said(PaymentChecks.PensionNotChecked), StringComparison.Ordinal);

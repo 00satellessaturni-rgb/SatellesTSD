@@ -66,7 +66,15 @@ lists every layout in force, reads a `.json` file holding one layout or a list o
 files are read by them at once, a stored file by **Loe uuesti** in Failid), writes
 them all to a file with **Salvesta paigutused faili…** — the shape to start from: copy the nearest layout, change
 the header, keep its id so the search's filters still apply to it — and deletes one of yours, the built-in
-coming back);
+coming back; **Kohandatud reeglid…**, the company's own rules: for now the basic exemption per payment type, **Vaikimisi**
+(MTA's matrix and the card's „Maksuvaba tulu avaldus“, as without a rule), **Sees** (applied for every person, the card's
+tick or not; with no tick the legal monthly amount) or **Väljas** (never applied on the type, whatever the card says) —
+Sees and Väljas only on the types MTA's matrix allows the exemption on. They are kept per company in the store and saved
+to every company of it while **Rakenda kõigile ettevõtetele** is ticked (the default); **Taasta vaikimisi** puts every
+type back. The review checks by them at once; a month's lines take them at its next **Koosta read**, whose log names the
+rules in force. **Reeglite tabel…** marks the cells they set ("väljas, kohandatud") and names them above the grid,
+**Simulatsioon…** runs the example with them, and **Kalkulaator…** sets and shuts the application's tick for a type they
+decide);
 the toolbar keeps the company and the month. Every table sorts on a header
 click and has an **Otsi:** box that hides the rows without the text. The payments table has tabs: the
 person picked, every payment of the month, one per category, the payments without a category, and
@@ -94,7 +102,8 @@ person picked, every payment of the month, one per category, the payments withou
    summary opens: the problems found, counted by kind (the search's, the payments', the registers'); a kind picked
    lists the persons or rows it concerns, and a double-click on a person goes to them in the main window. A check
    stopped midway is summarised by what it got to, and says so. **Periood › Viimane kokkuvõte…** opens the
-   company's latest summary again, after a restart too.
+   company's latest summary again, after a restart too. Its header names the custom rules (Seaded › Kohandatud
+   reeglid…) that were in force at the run, if any — kept with the summary, so a later change does not rewrite it.
 4. **Kontrolli registrid**: residency from EMTA, II-pillar membership and rate from Pensionikeskus, one
    person at a time; the person panel shows what was found and lets you confirm or set the facts by hand. A second
    run in the month reuses the answers it has; **Kontrolli registrist** on the person's card asks both registers

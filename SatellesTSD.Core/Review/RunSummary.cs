@@ -10,6 +10,9 @@ namespace SatellesTSD.Core.Review;
 /// <param name="Searched">The month's search ran.</param>
 /// <param name="CheckedRegisters">The month's register check ran (not the card's check of one person).</param>
 /// <param name="CheckCompleted">The register check ran to its end; false when it was stopped or failed. True when no check ran.</param>
+/// <param name="CustomRules">The company's custom rules in force at the run (<see cref="Tax.CustomRules.InForce"/>), kept
+/// with the summary so „Viimane kokkuvõte…“ says what applied then; null or empty = none (a summary kept before custom
+/// rules reads so). Last, with a default, so an old summary's JSON reads.</param>
 public sealed record RunSummary(
     Guid CompanyId,
     string CompanyName,
@@ -21,8 +24,13 @@ public sealed record RunSummary(
     bool Searched,
     bool CheckedRegisters,
     bool CheckCompleted,
-    IReadOnlyList<SummarySection> Sections)
+    IReadOnlyList<SummarySection> Sections,
+    IReadOnlyList<Tax.CustomRuleInForce>? CustomRules = null)
 {
+    /// <summary>The custom rules in force at the run; empty when none were (or the summary is older than them).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<Tax.CustomRuleInForce> RulesInForce => CustomRules ?? [];
+
     /// <summary>The search and the review's own problems.</summary>
     public const string SearchSection = "SEARCH";
 
@@ -55,7 +63,7 @@ public sealed record RunSummary(
 
     public bool Equals(RunSummary? other) => other is not null && ToJson() == other.ToJson();
 
-    public override int GetHashCode() => HashCode.Combine(CompanyId, PeriodId, MadeAt, Sections.Count);
+    public override int GetHashCode() => HashCode.Combine(CompanyId, PeriodId, MadeAt, Sections.Count, RulesInForce.Count);
 }
 
 /// <summary>A part of the summary: the search's problems, the payments', the registers'.</summary>

@@ -41,8 +41,16 @@ public sealed record RuleCase(
 /// rule the build computes with). <see cref="PayeeMatches"/> is false for a code of the other residency: the build
 /// refuses it for the case (TYPE_PAYEE_MISMATCH). <see cref="TreatyRefused"/>: the case's treaty rate is one the build
 /// refuses for the type (TREATY_RATE_INVALID), so no tax is computed for it.</summary>
-public sealed record RuleRow(PaymentType Type, IReadOnlyList<EmploymentType> Employments, EffectiveFlags Flags, bool PayeeMatches, bool TreatyRefused = false)
+/// <param name="Exemption">The company's custom rule that applies to the type's basic exemption
+/// (<see cref="CustomRules.ExemptionFor"/>): <see cref="ExemptionRule.Default"/> when the type has none, or one that cannot
+/// change it; the table marks an „on“ or „off“ cell as the company's own.</param>
+/// <param name="ExemptionRuleIgnored">The company's rules hold „on“ for the type, which its column V does not allow: ignored.</param>
+public sealed record RuleRow(PaymentType Type, IReadOnlyList<EmploymentType> Employments, EffectiveFlags Flags, bool PayeeMatches, bool TreatyRefused = false,
+    ExemptionRule Exemption = ExemptionRule.Default, bool ExemptionRuleIgnored = false)
 {
+    /// <summary>The type's exemption cell differs from the law's rule by the company's custom rule.</summary>
+    public bool Customised => Exemption != ExemptionRule.Default;
+
     /// <summary>The section as the table shows it: 1 or 2.</summary>
     public string SectionNumber => Type.Section == Section.EE0201001 ? "1" : "2";
 
@@ -70,16 +78,21 @@ public sealed record RuleRow(PaymentType Type, IReadOnlyList<EmploymentType> Emp
 /// It stores nothing.</summary>
 public static class RulesMatrix
 {
-    /// <summary>The rows for a case, in the table's own order.</summary>
-    public static IReadOnlyList<RuleRow> Rows(RuleCase rule)
+    /// <summary>The rows for a case, in the table's own order, the company's custom rules applied as the build applies them
+    /// (none = the law's rule alone).</summary>
+    public static IReadOnlyList<RuleRow> Rows(RuleCase rule, CustomRules? customRules = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        var facts = rule.Facts;
+        var rules = customRules ?? CustomRules.None;
+        var facts = rule.Facts with { CustomRules = rules.IsEmpty ? null : rules };
+        var ignored = rules.IgnoredOn.ToHashSet(StringComparer.Ordinal);
         return PaymentTypes.All.Select(type => new RuleRow(
             type,
             EmploymentTypes.All.Where(e => e.ResidentCode == type.Code || e.NonResidentCode == type.Code).ToList(),
             EffectiveFlags.Of(type, facts),
             type.Payee == rule.Residency,
-            PaymentChecks.TreatyRateRefused(type, facts))).ToList();
+            PaymentChecks.TreatyRateRefused(type, facts),
+            rules.ExemptionFor(type),
+            ignored.Contains(type.Code))).ToList();
     }
 }

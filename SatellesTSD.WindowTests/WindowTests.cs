@@ -1612,6 +1612,7 @@ public class WindowTests
             Assert.True(form.IsBusy);
             Assert.True(form.StopButton.Visible);
             Assert.False(form.DeclareTotalsItem.Enabled); // the cut is never switched under a run
+            Assert.False(form.CustomRulesItem.Enabled); // nor the custom rules changed under a run: the query waits at its gate, so the window is surely busy here
             Assert.Equal("Päringud: 0 / 2", form.ProgressLabel.Text);
             Assert.Equal((0, 2), (form.ProgressBar.Value, form.ProgressBar.Maximum));
 
@@ -1635,6 +1636,7 @@ public class WindowTests
             Assert.False(form.ProgressBar.Visible || form.ProgressLabel.Visible || form.StopButton.Visible);
             Assert.Equal(0, form.ProgressBar.Value);
             Assert.True(form.DeclareTotalsItem.Enabled);
+            Assert.True(form.CustomRulesItem.Enabled);
             Assert.False(form.UseWaitCursor);
             Assert.Equal(Cursors.Default, persons.Cursor);
             Assert.Equal(Cursors.Default, form.PaymentsGrid.Cursor);

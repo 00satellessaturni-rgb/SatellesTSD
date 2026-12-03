@@ -81,6 +81,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _twoSalaryItem = new(UiText.TwoContractsSalary);
     private readonly ToolStripMenuItem _twoAskItem = new(UiText.TwoContractsAsk);
     private readonly ToolStripMenuItem _twoLatestItem = new(UiText.TwoContractsLatest);
+    private readonly ToolStripMenuItem _customRulesItem = new(UiText.CustomRulesMenu);
     private readonly ToolStripMenuItem _layoutsItem = new(UiText.Layouts);
     private readonly ToolStripMenuItem _phrasesItem = new(UiText.Phrases);
     private readonly ToolStripMenuItem _logOneRowItem = new(UiText.LogHeightOneRow) { ToolTipText = UiText.LogHeightOneRowTip }; // one toggle: unticked = the default height
@@ -183,8 +184,9 @@ public sealed class MainForm : Form
         // the settings kept across sessions: the declaration's cut (one of the two items is checked)
         var settingsMenu = new ToolStripMenuItem(UiText.MenuSettings);
         _twoContractsMenu.DropDownItems.AddRange([_twoSalaryItem, _twoAskItem, _twoLatestItem]);
-        settingsMenu.DropDownItems.AddRange([_declareTotalsItem, new ToolStripSeparator(), _twoContractsMenu, new ToolStripSeparator(), _layoutsItem, _phrasesItem]);
+        settingsMenu.DropDownItems.AddRange([_declareTotalsItem, new ToolStripSeparator(), _twoContractsMenu, _customRulesItem, new ToolStripSeparator(), _layoutsItem, _phrasesItem]);
         settingsMenu.DropDown.ShowItemToolTips = true;
+        _customRulesItem.Click += (_, _) => ShowCustomRules();
         _phrasesItem.Click += (_, _) => ShowPhrases();
         _layoutsItem.Click += (_, _) => ShowLayouts();
         _menu.Items.AddRange([storeMenu, companyMenu, periodMenu, personMenu, toolsMenu, viewMenu, settingsMenu]);
@@ -210,6 +212,7 @@ public sealed class MainForm : Form
         Disposed += (_, _) => _undeclaredTips.Dispose();
         _problemTips = new GridTips(_personsGrid, "problems"); // the problems' texts, the cell holding the codes only
         Disposed += (_, _) => _problemTips.Dispose();
+        Disposed += (_, _) => _boldGridFont?.Dispose();
         _checkTips = new GridTips(_paymentsGrid, "check"); // the refusals' texts in Estonian: longer than the grid's own tooltip shows whole
         Disposed += (_, _) => _checkTips.Dispose();
         _updateButton.Click += async (_, _) => await CheckForUpdatesAsync(manual: true);
@@ -310,7 +313,7 @@ public sealed class MainForm : Form
         _personsGrid.DataError += (_, e) => { e.ThrowException = false; };
         _personPanel.SaveRequested += SavePerson;
         _personPanel.LookUpRequested += async person => await LookUpOneAsync(person);
-        _calculatorButton.Click += (_, _) => { using var dialog = new CalculatorDialog(); dialog.ShowDialog(this); };
+        _calculatorButton.Click += (_, _) => ShowCalculator();
         _reportButton.Click += async (_, _) => await ExportReportAsync();
         _declaration.BuildRequested += async () => await BuildLinesAsync();
         _declaration.ExportRequested += async () => await ExportAsync();
@@ -358,11 +361,89 @@ public sealed class MainForm : Form
     /// <summary>Takes the rules panel instead of showing it (the tests drive it). Shown modal by default.</summary>
     internal Action<RulesDialog>? RulesOpening;
 
-    /// <summary>The rules matrix of the month's year, or of 2026 with no month in hand (decision 203).</summary>
+    /// <summary>The custom rules of the company shown, as the store holds them now (none with no company, or a store that
+    /// cannot be read just now — the tools then show the law's rule alone, as without custom rules).</summary>
+    private CustomRules ShownCustomRules()
+    {
+        if (_services is null || SelectedCompany is not { } company)
+        {
+            return CustomRules.None;
+        }
+
+        try
+        {
+            return _services.Store.CustomRules(company.Id);
+        }
+        catch (Exception e)
+        {
+            Log($"{UiText.CustomRulesTitle}: {UiText.Problem}: {UiText.Worded(e) ?? e.Message}");
+            return CustomRules.None;
+        }
+    }
+
+    internal ToolStripMenuItem CustomRulesItem => _customRulesItem;
+    internal ToolStripMenuItem CalculatorButton => _calculatorButton;
+
+    /// <summary>Takes the custom rules' dialog instead of showing it (the tests drive it). Shown modal by default.</summary>
+    internal Action<CustomRulesDialog>? CustomRulesOpening;
+
+    /// <summary>Takes the Calculator instead of showing it (the tests drive it). Shown modal by default.</summary>
+    internal Action<CalculatorDialog>? CalculatorOpening;
+
+    /// <summary>The company's custom rules (Seaded › „Kohandatud reeglid…“). A save reloads the month shown, so the review's
+    /// checks follow the new rules at once; the lines follow at the month's next build — nothing is rebuilt here.</summary>
+    private void ShowCustomRules()
+    {
+        if (_services is null || _busy || SelectedCompany is not { } company)
+        {
+            return;
+        }
+
+        if (!SettleCard()) // the card's own edits first: the reload after a save would drop them
+        {
+            return;
+        }
+
+        DialogResult result;
+        using (var dialog = new CustomRulesDialog(_services.Store, company, Log))
+        {
+            DialogLayout.Keep(dialog, _settings, "customRules");
+            if (CustomRulesOpening is { } take)
+            {
+                take(dialog);
+                result = dialog.DialogResult;
+            }
+            else
+            {
+                result = dialog.ShowDialog(this);
+            }
+        }
+
+        if (result == DialogResult.OK && _view is not null)
+        {
+            ReloadView(); // the person picked stays picked
+        }
+    }
+
+    /// <summary>The Calculator, following the custom rule of the type chosen for the company shown.</summary>
+    private void ShowCalculator()
+    {
+        using var dialog = new CalculatorDialog(customRules: ShownCustomRules());
+        if (CalculatorOpening is { } take)
+        {
+            take(dialog);
+            return;
+        }
+
+        dialog.ShowDialog(this);
+    }
+
+    /// <summary>The rules matrix of the month's year, or of 2026 with no month in hand (decision 203), with the company's
+    /// custom rules applied.</summary>
     private void ShowRules()
     {
         var year = _view?.Period.Year ?? 2026;
-        using var dialog = new RulesDialog(TaxRates.For(year), year);
+        using var dialog = new RulesDialog(TaxRates.For(year), year, ShownCustomRules());
         DialogLayout.Keep(dialog, _settings, "rules");
         if (RulesOpening is { } take)
         {
@@ -381,7 +462,7 @@ public sealed class MainForm : Form
     private void ShowSimulation()
     {
         var month = _view?.Period is { } period ? (period.Year, period.Month) : (DateTime.Today.AddMonths(-1).Year, DateTime.Today.AddMonths(-1).Month);
-        using var dialog = new SimulationDialog(month.Item1, month.Item2, Path.Combine(AppContext.BaseDirectory, "schemas", "apa-tsd"), _services?.Store.SavedMatchCatalog(), _settings.TwoContractsRule);
+        using var dialog = new SimulationDialog(month.Item1, month.Item2, Path.Combine(AppContext.BaseDirectory, "schemas", "apa-tsd"), _services?.Store.SavedMatchCatalog(), _settings.TwoContractsRule, ShownCustomRules());
         DialogLayout.Keep(dialog, _settings, "simulation");
         if (SimulationOpening is { } take)
         {
@@ -462,6 +543,9 @@ public sealed class MainForm : Form
     /// <summary>The persons grid's "Deklareerimata" tooltip: each payment left out and why.</summary>
     private readonly GridTips _undeclaredTips;
     private readonly GridTips _problemTips;
+
+    /// <summary>The persons grid's bold for a „Maksuvaba“ cell a custom rule decided; made once, kept for every redraw.</summary>
+    private Font? _boldGridFont;
 
     internal GridTips UndeclaredTips => _undeclaredTips;
 
@@ -1076,6 +1160,10 @@ public sealed class MainForm : Form
 
             built = true;
             Log($"{UiText.BuildLines} ({(mode == Core.Declare.DeclarationMode.TotalsPerType ? UiText.ModeTotals : UiText.ModeEach)}): {report.Count(LineChange.New)} uut, {report.Count(LineChange.Replaced)} asendatud, {report.Count(LineChange.Changed)} muudatust (M), {report.Count(LineChange.Cancelled)} tühistust (T), {report.Count(LineChange.Kept)} jäi, {report.Count(LineChange.Deleted)} kustutatud");
+            if (report.CustomRules.InForce is { Count: > 0 } rules)
+            {
+                Log("   " + UiText.CustomRulesInForceText(rules)); // once a build: the company's own rules the lines were computed with
+            }
             foreach (var person in report.Persons)
             {
                 if (person.PersonId is null && person.Name.Length == 0 && person.Lines.Count > 0)
@@ -2226,7 +2314,7 @@ public sealed class MainForm : Form
             else
             {
                 var p = person.Person;
-                values.AddRange([person.PersonalCode ?? "", person.LastName, person.FirstName, ExemptionValue(p)]);
+                values.AddRange([person.PersonalCode ?? "", person.LastName, person.FirstName, ExemptionValue(person).Amount]);
                 values.AddRange(_view.Sources.Select(s => MoneyOrBlank(person.SalaryBySource.TryGetValue(s, out var sum) ? sum : null)));
                 values.Add(person.SalaryTotal);
                 values.Add(UndeclaredSum(person));
@@ -2280,6 +2368,13 @@ public sealed class MainForm : Form
             if (person.Person is null && !person.IsUnmatched)
             {
                 row.Cells["exemption"].Style.NullValue = null; // nothing to say of a person the store does not hold
+            }
+            else if (!person.IsUnmatched && ExemptionValue(person) is { ByCustomRule: true } ruled)
+            {
+                // the company's rule, not the card, decided the figure: marked as the rules table marks its cells
+                var cell = row.Cells["exemption"];
+                cell.ToolTipText = UiText.ExemptionByCustomRuleTip(given: ruled.Amount is not null);
+                cell.Style.Font = _boldGridFont ??= new Font(_personsGrid.Font, FontStyle.Bold); // one font for every redraw
             }
 
             if (keepPerson is { } id && person.PersonId == id)
@@ -2838,6 +2933,7 @@ public sealed class MainForm : Form
         _twoContractsMenu.Enabled = !_busy; // nor the two-contracts rule
         _layoutsItem.Enabled = !_busy && _services is not null; // the layouts live in the store
         _phrasesItem.Enabled = _layoutsItem.Enabled; // and so do the phrases
+        _customRulesItem.Enabled = !_busy && hasCompany; // the company shown's, kept in the store
         UseWaitCursor = _busy;
     }
 
@@ -3959,9 +4055,11 @@ public sealed class MainForm : Form
     }
 
     /// <summary>"Maksuvaba": the monthly exemption applied at this payer in the month's year — the person's own figure,
-    /// else the allowance in force — or none (shown as "ei") when none is applied.</summary>
-    private decimal? ExemptionValue(Person? person) =>
-        person is null || !person.BasicExemptionApplied ? null : person.ExemptionMonthInForce(_view!.Period.Year, _services?.Workspace.Rates ?? TaxRates.Year2026);
+    /// else the allowance in force — or none (shown as "ei") when none is applied; where the company's custom rules touch
+    /// the month's payment types, as the rule applies it (<see cref="ReviewPerson.ExemptionShownFor"/>), so the column
+    /// never contradicts the lines the build makes.</summary>
+    private ShownExemption ExemptionValue(ReviewPerson person) =>
+        person.ExemptionShownFor(_view!.Period.Year, _services?.Workspace.Rates ?? TaxRates.Year2026, _view.CustomRules);
 
     /// <summary>"Töötamise lõpu aeg": the day the register entry standing for the person ended — shown only for an
     /// ended employment (kande olek 4, or an end on or before the month's last day), so a fixed-term contract still

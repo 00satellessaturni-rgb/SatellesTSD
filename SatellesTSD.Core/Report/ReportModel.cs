@@ -49,6 +49,10 @@ public readonly record struct ReportCell(ReportCellKind Kind, string? Text = nul
         return Of(text);
     }
 
+    /// <summary>A note the writer puts on the cell (an Excel comment), so a figure stays a number that sums while the
+    /// reader is still told where it comes from; none for almost every cell.</summary>
+    public string? Note { get; init; }
+
     public bool IsEmpty => Kind == ReportCellKind.Empty;
 }
 

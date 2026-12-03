@@ -87,8 +87,12 @@ public sealed record Person(
 
     /// <summary>The monthly exemption this person's lines would use in a year: the person's own figure, else the
     /// allowance in force (the pension-age one once the person has reached it), as the allocator reckons it.</summary>
-    public decimal ExemptionMonthInForce(int year, TaxRates rates) =>
-        BasicExemptionMonthly ?? (AgeYear is { } pensionAgeYear && year >= pensionAgeYear ? rates.PensionAgeExemptionMonth : rates.BasicExemptionMonth);
+    public decimal ExemptionMonthInForce(int year, TaxRates rates) => BasicExemptionMonthly ?? LegalExemptionMonth(year, rates);
+
+    /// <summary>The law's monthly allowance for this person in a year, whatever the card's own figure: what a company's
+    /// custom rule „sees“ opens without the application (the own figure belongs to an application, decision 272).</summary>
+    public decimal LegalExemptionMonth(int year, TaxRates rates) =>
+        AgeYear is { } pensionAgeYear && year >= pensionAgeYear ? rates.PensionAgeExemptionMonth : rates.BasicExemptionMonth;
 
     /// <summary>The year the person reaches pension age: the card's, else the personal code's by the law's table (decision
     /// 208) — so the exemption (MVT_650 from 1 January of that year) and the unemployment insurance read the same age.</summary>
@@ -100,13 +104,16 @@ public sealed record Person(
 
     /// <summary>The person's facts for a payment month: <paramref name="month"/> places the pension age's month (the
     /// employee's unemployment insurance ends after it, <see cref="PensionAge"/>).</summary>
-    public PayeeTaxFacts FactsFor(int year, int month, decimal socialTaxMinimumShare = 1m) => new(
+    /// <param name="customRules">The company's custom rules in force (the payer's word over the card's application); none
+    /// or an empty set = no custom rule, so the facts are the same as before custom rules existed.</param>
+    public PayeeTaxFacts FactsFor(int year, int month, decimal socialTaxMinimumShare = 1m, CustomRules? customRules = null) => new(
         Residency, ResidenceCountry, FundedPensionMember, PensionRate, OnOldAgeOrFlexiblePension,
         AgeYear is { } pensionAgeYear && year >= pensionAgeYear,
         BasicExemptionApplied, BasicExemptionMonthly, MinimumOwed, socialTaxMinimumShare,
         A1, A1Country, WorkCountry, TreatyIncomeTaxRate,
         PensionAge.ReachedBefore(PensionAgeYear, PersonalCode, year, month),
-        ReducedWorkAbility, StatePaysSocialTax);
+        ReducedWorkAbility, StatePaysSocialTax,
+        customRules is { IsEmpty: false } ? customRules : null);
 
     /// <summary>How the person is named on the declaration: the Estonian personal code, else the MTA non-resident code.</summary>
     public PayeeId? PayeeId =>

@@ -139,6 +139,10 @@ public sealed class SimResult
     /// <summary>Whether the search ran with the owner's saved phrases rather than the built-in ones (decision 202).</summary>
     public bool OwnPhrases { get; init; }
 
+    /// <summary>The custom rules of the company shown that the example was computed with (none when it has none): the
+    /// review says <see cref="Tax.CustomRules.InForce"/> when any rule is in force.</summary>
+    public Tax.CustomRules CustomRules { get; init; } = Tax.CustomRules.None;
+
     public ReviewPerson? Review { get; init; }
 
     public PersonBuild? Build { get; init; }

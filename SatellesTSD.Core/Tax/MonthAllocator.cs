@@ -110,6 +110,12 @@ public sealed class MonthAllocator
         {
             offered = payee.BasicExemptionMonthly ?? legal;
         }
+        else if (payments.Any(p => payee.ExemptionForcedOn(p.Type)))
+        {
+            // the payer's custom rule applies the exemption on a type without the person's application: the legal monthly
+            // allowance, one pool for the month's payments as ever — an own figure belongs to an application, so none here
+            offered = legal;
+        }
 
         foreach (var payment in payments.Where(p => p.Facts is not null))
         {
@@ -189,8 +195,8 @@ public sealed class MonthAllocator
 
     /// <summary>A payment's own facts may differ from the month's only in what MTA evaluates per payment: residency and
     /// its country, the A1 case and its countries, the treaty rate. Pension status (month), pension age (year), the
-    /// exemption application, the minimum (per payer-month) and the work-ability status with its application define the
-    /// month's pools and must agree.</summary>
+    /// exemption application, the payer's custom rules, the minimum (per payer-month) and the work-ability status with its
+    /// application define the month's pools and must agree.</summary>
     private static void RequireMonthFactsAgree(string key, PayeeTaxFacts month, PayeeTaxFacts own)
     {
         var differences = new List<string>();
@@ -205,6 +211,7 @@ public sealed class MonthAllocator
         if (own.SocialTaxMinimumShare != month.SocialTaxMinimumShare) differences.Add(nameof(PayeeTaxFacts.SocialTaxMinimumShare));
         if (own.ReducedWorkAbility != month.ReducedWorkAbility) differences.Add(nameof(PayeeTaxFacts.ReducedWorkAbility));
         if (own.StatePaysSocialTax != month.StatePaysSocialTax) differences.Add(nameof(PayeeTaxFacts.StatePaysSocialTax));
+        if ((own.CustomRules ?? CustomRules.None) != (month.CustomRules ?? CustomRules.None)) differences.Add(nameof(PayeeTaxFacts.CustomRules)); // the payer's rules decide the pool
         if (differences.Count > 0)
         {
             throw new InvalidOperationException(

@@ -187,6 +187,51 @@ public sealed class ReviewPerson
     public string FirstName => Person?.FirstName ?? Register?.Person.FirstName ?? "";
 
     public string? PersonalCode => Person?.PersonalCode ?? Register?.Person.PersonalCode;
+
+    /// <summary>The month's basic exemption as the persons grid's and the report's „Maksuvaba“ column show it. Without a
+    /// custom rule touching the person's types, the card's word as ever: the application's figure, else nothing. Where the
+    /// company's rule touches a type of the month's payments marked to declare, the column follows the rule as the month's
+    /// pool does (<see cref="Tax.MonthAllocator"/>, decision 272): the allowance when any of those types gets the exemption
+    /// (<see cref="Tax.CustomRules.ExemptionApplies"/>) — the application's figure with the tick, else the law's allowance —
+    /// and nothing when none does. <see cref="ShownExemption.ByCustomRule"/> says the rule changed what the card alone
+    /// would show, so the window and the report can mark it.</summary>
+    public ShownExemption ExemptionShownFor(int year, Tax.TaxRates rates, Tax.CustomRules? rules)
+    {
+        ArgumentNullException.ThrowIfNull(rates);
+        if (Person is not { } person)
+        {
+            return ShownExemption.None;
+        }
+
+        decimal? byCard = person.BasicExemptionApplied ? person.ExemptionMonthInForce(year, rates) : null;
+        if (rules is null || rules.IsEmpty)
+        {
+            return new ShownExemption(byCard, false); // no custom rule: exactly as before them
+        }
+
+        var types = Payments
+            .Where(p => p.Declare && p.InPeriod && p.TypeCode is not null)
+            .Select(p => Tax.PaymentTypes.TryGet(p.TypeCode!, out var type) ? type : null)
+            .OfType<Tax.PaymentType>()
+            .Distinct()
+            .ToList();
+        if (!types.Any(t => rules.ExemptionFor(t) != Tax.ExemptionRule.Default))
+        {
+            return new ShownExemption(byCard, false); // the rules leave the person's types alone: the card's word stands
+        }
+
+        decimal? shown = !types.Any(t => rules.ExemptionApplies(t, person.BasicExemptionApplied)) ? null
+            : person.BasicExemptionApplied ? byCard
+            : person.LegalExemptionMonth(year, rates);
+        return new ShownExemption(shown, shown != byCard);
+    }
+}
+
+/// <summary>The month's basic exemption a person's „Maksuvaba“ column shows (<see cref="ReviewPerson.ExemptionShownFor"/>):
+/// the monthly figure, or none; <see cref="ByCustomRule"/> when the company's custom rule, not the card alone, decided it.</summary>
+public sealed record ShownExemption(decimal? Amount, bool ByCustomRule)
+{
+    public static ShownExemption None { get; } = new(null, false);
 }
 
 /// <summary>The non-residents of a month whose basic exemption's application is unticked: <see cref="Due"/> those it is
@@ -252,6 +297,10 @@ public sealed class ReviewView
 
     /// <summary>The run's rows that are not payment rows (balances, fees, blank lines) and so are not shown.</summary>
     public int RowsLeftOut { get; init; }
+
+    /// <summary>The company's custom rules the review checked the payments by, as the store held them at the load (none when
+    /// none are saved); the run summary records <see cref="Tax.CustomRules.InForce"/> from them.</summary>
+    public Tax.CustomRules CustomRules { get; init; } = Tax.CustomRules.None;
 
     /// <summary>The payments marked to declare that the lines will not hold, as the review stands: the ticked payments the
     /// review refuses and, under the totals cut, those held with their type by a refused one. What the accountant chose is
