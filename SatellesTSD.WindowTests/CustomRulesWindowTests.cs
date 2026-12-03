@@ -109,6 +109,39 @@ public sealed class CustomRulesWindowTests
     }
 
     [Fact]
+    public void The_card_settled_before_the_dialog_is_shown_again_from_the_store_even_when_the_dialog_is_cancelled()
+    {
+        using var fixture = new WindowFixture();
+        Ui.Run(() => fixture.Drive(form =>
+        {
+            var card = form.PersonEditor;
+            form.CustomRulesOpening = dialog =>
+            {
+                Offscreen(dialog);
+                dialog.CancelButtonControl.PerformClick();
+                dialog.Close();
+            };
+
+            // dropped: the card no longer shows the edits it was told to forget
+            card.FirstNameBox.Text = "Muudetud";
+            Assert.True(card.IsDirty);
+            form.AnsweringUnsaved = () => DialogResult.No;
+            form.CustomRulesItem.PerformClick();
+            Ui.Pump();
+            Assert.Equal((false, "MARI"), (card.IsDirty, card.FirstNameBox.Text));
+
+            // saved: the grid shows the person as saved, though the dialog was cancelled
+            card.FirstNameBox.Text = "Muudetud";
+            form.AnsweringUnsaved = () => DialogResult.Yes;
+            form.CustomRulesItem.PerformClick();
+            Ui.Pump();
+            Assert.Equal("Muudetud", ((ReviewPerson)form.PersonsGrid.CurrentRow!.Tag!).FirstName);
+            Assert.Equal((false, "Muudetud"), (card.IsDirty, card.FirstNameBox.Text));
+            Assert.Empty(fixture.Failures);
+        }));
+    }
+
+    [Fact]
     public void A_setting_saved_by_hand_on_a_type_MTA_refuses_is_shown_as_the_default_and_goes_at_the_next_save()
     {
         using var fixture = new WindowFixture();

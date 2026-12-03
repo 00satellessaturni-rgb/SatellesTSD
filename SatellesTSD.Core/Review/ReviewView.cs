@@ -190,7 +190,7 @@ public sealed class ReviewPerson
 
     /// <summary>The month's basic exemption as the persons grid's and the report's „Maksuvaba“ column show it. Without a
     /// custom rule touching the person's types, the card's word as ever: the application's figure, else nothing. Where the
-    /// company's rule touches a type of the month's payments marked to declare, the column follows the rule as the month's
+    /// company's rule touches a type of the month's payments the build declares (marked, not refused or held), the column follows the rule as the month's
     /// pool does (<see cref="Tax.MonthAllocator"/>, decision 272): the allowance when any of those types gets the exemption
     /// (<see cref="Tax.CustomRules.ExemptionApplies"/>) — the application's figure with the tick, else the law's allowance —
     /// and nothing when none does. <see cref="ShownExemption.ByCustomRule"/> says the rule changed what the card alone
@@ -209,8 +209,11 @@ public sealed class ReviewPerson
             return new ShownExemption(byCard, false); // no custom rule: exactly as before them
         }
 
+        // only the payments the build declares: a refused or held one makes no line, so a rule on its type gives nothing —
+        // counting it would show a rule's allowance next to the very refusal that keeps it off (EXEMPTION_NOT_EEA)
+        var leftOut = Undeclared.Select(u => u.Payment).ToHashSet(ReferenceEqualityComparer.Instance);
         var types = Payments
-            .Where(p => p.Declare && p.InPeriod && p.TypeCode is not null)
+            .Where(p => p.Declare && p.InPeriod && p.TypeCode is not null && !leftOut.Contains(p))
             .Select(p => Tax.PaymentTypes.TryGet(p.TypeCode!, out var type) ? type : null)
             .OfType<Tax.PaymentType>()
             .Distinct()

@@ -383,9 +383,14 @@ public class CustomRulesTests
             store.SaveCustomRules(company.Id, Rules(("120", ExemptionRule.On)));
             workspace.AddHandLine(period.Id, mari.Id, new DateOnly(2026, 10, 20), 1000m, "Mari Maasikas", "hüvitis", typeCode: "120", declare: true);
 
-            var hand = Assert.Single(workspace.Load(period.Id).Persons.SelectMany(p => p.Payments), p => p.IsByHand);
+            var view = workspace.Load(period.Id);
+            var hand = Assert.Single(view.Persons.SelectMany(p => p.Payments), p => p.IsByHand);
             var blocker = Assert.Single(hand.Blockers, b => b.Code == PaymentChecks.ExemptionNotEea);
             Assert.Equal(["US", PaymentChecks.ExemptionByCustomRule], blocker.Args);
+
+            // the refused payment makes no line, so the „Maksuvaba“ column shows no allowance by the rule next to the refusal
+            var person = Assert.Single(view.Persons, p => p.PersonId == mari.Id);
+            Assert.Equal(ShownExemption.None, person.ExemptionShownFor(2026, Rates, view.CustomRules));
         }
     }
 
@@ -433,6 +438,17 @@ public class CustomRulesTests
         Assert.Equal(ShownExemption.None, Of(unticked, Rules(("10", ExemptionRule.On)), Paid("10", declare: false)));
         Assert.Equal(ShownExemption.None, Of(unticked, Rules(("10", ExemptionRule.On)), Paid("10", inPeriod: false)));
         Assert.Equal(ShownExemption.None, Of(unticked, Rules(("10", ExemptionRule.On)), Paid("999")));
+
+        // nor a payment the build leaves out (refused or held): its type's rule gives nothing
+        var refused = Paid("10");
+        Undeclared[] leftOut = [new Undeclared(refused, Undeclared.Refused, [PaymentChecks.ExemptionNotEea], false)];
+        ReviewPerson With(params ReviewPayment[] payments) => new()
+        {
+            Person = unticked, PersonId = unticked.Id, SalaryBySource = new Dictionary<string, decimal>(), Payments = payments, Problems = [], Undeclared = leftOut,
+        };
+        Assert.Equal(ShownExemption.None, With(refused).ExemptionShownFor(2026, Rates, Rules(("10", ExemptionRule.On))));
+        // the same type paid again and declared still counts
+        Assert.Equal(new ShownExemption(Rates.BasicExemptionMonth, true), With(refused, Paid("10")).ExemptionShownFor(2026, Rates, Rules(("10", ExemptionRule.On))));
     }
 
     // ---------------------------------------------------------------- the rules table, the simulation, the summary

@@ -399,14 +399,16 @@ public sealed class MainForm : Form
             return;
         }
 
+        var settled = _personPanel.IsDirty; // the card's edits are saved or dropped below, whichever way the dialog ends
         if (!SettleCard()) // the card's own edits first: the reload after a save would drop them
         {
             return;
         }
 
-        DialogResult result;
-        using (var dialog = new CustomRulesDialog(_services.Store, company, Log))
+        var result = DialogResult.None;
+        try
         {
+            using var dialog = new CustomRulesDialog(_services.Store, company, Log);
             DialogLayout.Keep(dialog, _settings, "customRules");
             if (CustomRulesOpening is { } take)
             {
@@ -418,10 +420,14 @@ public sealed class MainForm : Form
                 result = dialog.ShowDialog(this);
             }
         }
-
-        if (result == DialogResult.OK && _view is not null)
+        finally
         {
-            ReloadView(); // the person picked stays picked
+            // a save changes the review's checks; a settled card must be shown again from the store (a saved person in the
+            // grids, dropped edits off the card) even when the dialog is cancelled or fails — as every other settle does
+            if ((result == DialogResult.OK || settled) && _view is not null)
+            {
+                ReloadView(_personPanel.PresentedId); // the person picked stays picked
+            }
         }
     }
 
